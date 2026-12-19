@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "id": "bill-363-2026",
+  "revision": 1,
+  "status": "reviewable",
+  "title": "Proiectul de lege pentru modificarea Codului penal al Republicii Moldova nr.985/2002 (fortificarea mecanismelor de combatere a „call-centrelor”)",
+  "origin": {"kind": "bill", "bill_id": "d2b9afa7-df7e-4907-8c53-9f50acaa82b4"},
+  "base_date": "2026-12-19",
+  "purpose": "Proiectul de lege propune completarea Codului penal al Republicii Moldova cu o normă distinctă destinată combaterii sustragerilor de bunuri săvârșite prin intermediul comunicațiilor electronice, precum și consolidarea răspunderii penale pentru organizarea și activitatea structurilor criminale specializate în comiterea unor asemenea infracțiuni.",
+  "ops": [
+    {
+      "schema_version": 1,
+      "target": "md/cp/art-190-1",
+      "op": "insert",
+      "text": "Articolul 190¹. Sustragerea bunurilor prin comunicații electronice\n(1) Sustragerea bunurilor altei persoane săvârșită prin comunicații electronice, adică colectarea, păstrarea, prelucrarea și utilizarea ilegală a datelor cu caracter personal, a informațiilor care conțin secret bancar, inclusiv a informațiilor individuale de cont, a datelor de identificare ale instrumentului de plată, ale cardului de plată, a codului de autorizare, în scopul însușirii bunurilor altor persoane sau al dobândirii dreptului asupra bunurilor prin abuz de încredere, inducere sau menținere în eroare, prin utilizarea sistemului informatic și/sau mijloacele tehnice de comunicații electronice,\nse pedepsește cu amendă în mărime de la 850 la 1500 de unități convenționale sau cu închisoare de la 1 la 5 ani, în ambele cazuri cu privarea de dreptul de a ocupa anumite funcții sau de a exercita o anumită activitate pe un termen de până la 3 ani.\n(2) Faptele prevăzute la alin. (1):\na) cu folosirea de documente false, înscrisuri false;\nb) de două sau mai multe persoane;\nc) cu cauzarea de daune în proporții considerabile;\nd) cu folosirea situației de serviciu,\nse pedepsește cu amendă în mărime de la 1500 la 4500 de unități convenționale sau cu închisoare de la 1 la 5 ani, în ambele cazuri cu privarea de dreptul de a ocupa anumite funcții sau de a exercita o anumită activitate pe un termen de până la 3 ani.\n(3) Faptele prevăzute la alin. (1)–(2), săvârșite de un grup criminal organizat sau de o organizație criminală,\nse pedepsesc cu închisoare de la 4 la 8 ani cu amendă în mărime de la 5000 la 9000 de unități convenționale.\n(4) Acțiunile prevăzute la alin. (1)–(3), dacă valoarea bunurilor depășește 40 de salarii medii lunare pe economie prognozate, stabilite prin hotărârea de Guvern în vigoare la momentul săvârșirii faptei,\nse pedepsesc cu închisoare de la 7 la 10 ani, cu amendă în mărime de la 9000 la 16000 de unități convenționale și cu privarea de dreptul de a ocupa anumite funcții sau de a exercita o anumită activitate pe un termen de până la 5 ani.\n(5) Acțiunile prevăzute la alin. (1)–(4), dacă valoarea bunurilor depășește 100 de salarii medii lunare pe economie prognozate, stabilite prin hotărârea de Guvern în vigoare la momentul săvârșirii faptei,\nse pedepsesc cu închisoare de la 8 la 15 ani, cu amendă în mărime de la 15000 la 20000 de unități convenționale și cu privarea de dreptul de a ocupa anumite funcții sau de a exercita o anumită activitate pe un termen de până la 5 ani.",
+      "position": {"after": "md/cp/art-190"},
+      "find": null,
+      "source": {
+        "act": "proiect-2026-363",
+        "unit": "art. I pct. 1",
+        "quote": "După articolul 190 din Codul penal se introduce articolul 190¹ cu următorul conținut: Articolul 190¹. Sustragerea bunurilor prin comunicații electronice ..."
+      },
+      "confidence": "rule"
+    },
+    {
+      "schema_version": 1,
+      "target": "md/cp/art-284/alin-2-1",
+      "op": "insert",
+      "text": "(2¹) Crearea, conducerea unei organizații criminale sau grup criminal organizat privind sustragerea bunurilor prin comunicații electronice,\nse pedepsesc cu închisoare de la 10 la 20 de ani.",
+      "position": {"after": "md/cp/art-284/alin-2"},
+      "find": null,
+      "source": {
+        "act": "proiect-2026-363",
+        "unit": "art. I pct. 2",
+        "quote": "La articolul 284 din Codul penal, se introduce alin.(2¹) care va avea următorul conținut: (2¹) Crearea, conducerea unei organizații criminale ..."
+      },
+      "confidence": "rule"
+    },
+    {
+      "schema_version": 1,
+      "target": "md/cp/art-284/alin-3",
+      "op": "replace",
+      "text": "(3) Aderarea și participarea la una dintre organizațiile criminale sau grupurile criminale organizate prevăzute de alin.(1), (2) și/sau (2¹),\nse pedepsesc cu închisoare de la 7 la 15 ani.",
+      "position": null,
+      "find": null,
+      "source": {
+        "act": "proiect-2026-363",
+        "unit": "art. I pct. 2",
+        "quote": "La articolul 284 din Codul penal, alineatul (3), va avea următorul conținut: (3) Aderarea și participarea ..."
+      },
+      "confidence": "rule"
+    },
+    {
+      "schema_version": 1,
+      "target": "md/cp/art-284/alin-4",
+      "op": "insert",
+      "text": "(4) Este scutită de răspundere penală persoana, cu excepția organizatorului sau conducătorului organizațiilor criminale sau grupurilor criminale organizate pentru săvârșirea infracțiunii prevăzute la alin. (1), (2) și/sau (2¹) ale prezentului articol, dacă aceasta, până la comunicarea bănuielii de săvârșire a acestei infracțiuni, a informat de bunăvoie despre crearea organizațiilor criminale sau grupurilor criminale organizate sau despre participarea la ea și a contribuit activ la demascarea acesteia.",
+      "position": {"after": "md/cp/art-284/alin-3"},
+      "find": null,
+      "source": {
+        "act": "proiect-2026-363",
+        "unit": "art. I pct. 2",
+        "quote": "La articolul 284 din Codul penal, se completează cu un alineat nou, care va avea următorul conținut: (4) Este scutită de răspundere penală persoana ..."
+      },
+      "confidence": "rule"
+    }
+  ],
+  "unparsed": []
+}
