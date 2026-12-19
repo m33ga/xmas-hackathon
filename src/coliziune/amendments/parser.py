@@ -55,6 +55,7 @@ _VERB_RE = re.compile(
     r"|exclud|exclude|modifică))\b",
     re.I,
 )
+_QUOTED_RE = re.compile(r"„[^„”]*”")
 _PARTIAL_RE = re.compile(r"\b(dispoziția|partea\s+introductivă|enunț(?:ul)?|fraza|sancțiunea\s+va)\b", re.I)
 _WHAT = r"(?:cuvintele|cuvântul|textul|sintagma|cifra|cifrele|numărul|numerele)"
 _WITH = (
@@ -126,9 +127,10 @@ def _clause_ops(
 ) -> list[AmendmentOp]:
     content_match = _CONTENT_RE.search(clause)
     instruction = _one_line(_strip_act_name(clause[: content_match.start()] if content_match else clause))
-    if re.search(r"\bdenumirea\b", instruction, re.I):
+    unquoted = _QUOTED_RE.sub("„”", instruction)
+    if re.search(r"\bdenumirea\b", unquoted, re.I):
         raise _Unparsable("heading change: contract 3 has no operation for a heading")
-    if partial := _PARTIAL_RE.search(instruction):
+    if partial := _PARTIAL_RE.search(unquoted):
         raise _Unparsable(f"change to part of a unit ({partial[1]}): contract 3 has no operation for it")
     if content_match:
         content = _content(clause[content_match.end() :])
@@ -170,16 +172,20 @@ def _insert_ops(
     assert verb is not None
     before, after = instruction[: verb.start()], instruction[verb.end() :]
     anchor: ProvisionId | None = None
+    next_unit: ProvisionId | None = None  # "înainte de": the first new unit goes before it
     if anchor_match := _ANCHOR_RE.search(before):
-        if anchor_match[1].lower() != "după":
-            raise _Unparsable("insert before a unit: only 'după' is handled")
+        parent_refs = find_unit_refs(before[: anchor_match.start()])
+        outer = apply_refs(scope, act, parent_refs) if parent_refs else scope
         anchor_refs = find_unit_refs(before[anchor_match.end() :])
-        anchor = apply_refs(scope if anchor_refs and anchor_refs[0].kind != "art" else None, act, anchor_refs)
-        before = before[: anchor_match.start()]
-    parent_refs = find_unit_refs(before)
-    parent = apply_refs(scope, act, parent_refs) if parent_refs else scope
-    if anchor is not None:
-        parent = anchor.parent
+        named = apply_refs(outer if anchor_refs and anchor_refs[0].kind != "art" else None, act, anchor_refs)
+        if anchor_match[1].lower() == "după":
+            anchor = named
+        else:
+            next_unit = named
+        parent = named.parent if named is not None else outer
+    else:
+        parent_refs = find_unit_refs(before)
+        parent = apply_refs(scope, act, parent_refs) if parent_refs else scope
     kind, values = _new_units(after, content)
     if parent is not None and parent.leaf.kind == kind:
         parent = parent.parent  # "La articolul 284, se introduce alin. (2¹)" names the article, not a sibling
@@ -187,6 +193,10 @@ def _insert_ops(
     ops = []
     for value, text in zip(values, texts, strict=True):
         target = _unit_id(act, parent, kind, value)
+        if next_unit is not None:
+            ops.append(_op(target, "insert", source, text=text, position=Position(before=str(next_unit))))
+            anchor, next_unit = target, None
+            continue
         if anchor is None:
             prev = previous_sibling(value)
             if prev is None:

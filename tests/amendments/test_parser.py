@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from coliziune.amendments import ParseContext, parse
-from coliziune.contracts import ChangeSet, ParseResult
+from coliziune.contracts import ChangeSet, ParseResult, Position
 
 DATA = Path(__file__).parent / "texts"
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "changesets"
@@ -188,6 +188,38 @@ def test_first_unit_cannot_be_placed() -> None:
     result = parse("Articolul 5 se completează cu alineatul (1) cu următorul cuprins:\n„(1) Text.”", CP)
     assert result.ops == []
     assert "first unit" in result.unparsed[0].reason
+
+
+def test_anchor_inside_named_unit() -> None:
+    text = (
+        "La articolul 243 alineatul (3), după litera b) se introduce litera a¹) "
+        "cu următorul cuprins:\n„a¹) X;”"
+    )
+    [op] = parse(text, CP).ops
+    assert (op.target, op.position) == (
+        "md/cp/art-243/alin-3/lit-a-1",
+        Position(after="md/cp/art-243/alin-3/lit-b"),
+    )
+
+
+def test_insert_before_a_unit() -> None:
+    text = (
+        "1. La articolul 5, înainte de alineatul (2) se introduce alineatele (1¹) și (1²) "
+        "cu următorul cuprins:\n"
+        "„(1¹) X.\n(1²) Y.”.\n2. Înainte de articolul 5 se introduce articolul 4¹ cu următorul cuprins:\n"
+        "„Articolul 4¹. Titlu\n(1) Z.”."
+    )
+    result = parse(text, CP)
+    assert [(op.target, op.position) for op in result.ops] == [
+        ("md/cp/art-5/alin-1-1", Position(before="md/cp/art-5/alin-2")),
+        ("md/cp/art-5/alin-1-2", Position(after="md/cp/art-5/alin-1-1")),
+        ("md/cp/art-4-1", Position(before="md/cp/art-5")),
+    ]
+
+
+def test_quoted_words_do_not_trigger_partial_change() -> None:
+    result = parse("La articolul 346, cuvintele „fraza a doua” se substituie cu cuvintele „dispoziția”.", CP)
+    assert [(op.op, op.find, op.text) for op in result.ops] == [("substitute", "fraza a doua", "dispoziția")]
 
 
 def test_unclosed_quote_is_not_guessed() -> None:

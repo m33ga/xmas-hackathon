@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 _ARTICLE_RE = re.compile(r"^Art\.\s*(?P<roman>[IVXLC]+)\.?\s*[\u2013-]\s*", re.MULTILINE)
 _POINT_START = (
     r"(?:La\s|Articolul\s|Articolele\s|După\s|Se\s|Alineatul\s|Litera\s|Punctul\s|Textul\s|Cuvintele\s"
-    r"|Cuvântul\s|Denumirea\s|Anexa\s|Titlul\s|Capitolul\s|Secțiunea\s|Partea\s|În\s)"
+    r"|Cuvântul\s|Denumirea\s|Anexa\s|Titlul\s|Capitolul\s|Secțiunea\s|Partea\s|În\s|Înainte\s)"
 )
 _CLAUSE_START_RE = re.compile(
     r"^[\u2013•-]?\s*(?:"
