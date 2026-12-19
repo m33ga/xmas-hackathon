@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime
 
 from pydantic_ai import Agent
-from pydantic_ai.exceptions import ModelAPIError
+from pydantic_ai.exceptions import ModelAPIError, UnexpectedModelBehavior
 from pydantic_ai.mcp import MCPToolset
 from pydantic_ai.output import PromptedOutput, ToolOutput
 
@@ -94,6 +94,8 @@ async def review(
         raise ModelUnavailable(
             f"model {entry.id!r} at {entry.endpoint} did not answer ({error}). Is the model server running?"
         ) from error
+    except UnexpectedModelBehavior as error:
+        raise ReviewFailed(f"model {entry.id!r} did not return a valid review ({error})") from error
     seconds = time.perf_counter() - started
 
     return ReviewResult(

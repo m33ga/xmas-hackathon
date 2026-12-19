@@ -11,7 +11,7 @@ from coliziune.harness import run_review
 from coliziune.harness.fake_model import start_in_thread
 from coliziune.harness.output import Action
 from coliziune.harness.prompts import tools_block
-from coliziune.harness.session import versions_in
+from coliziune.harness.session import ToolSession, versions_in
 from tests.harness.sample_tools import server as sample_tools
 from tests.harness.test_review import CHANGE_SET, entry
 
@@ -126,3 +126,20 @@ def test_action_needs_what_its_kind_needs():
         Action(action="call")
     with pytest.raises(ValidationError):
         Action(action="finish")
+
+
+@pytest.mark.parametrize("tool_calling", PATHS)
+def test_a_version_id_passed_as_a_provision_id_reads_that_provision(tool_calling, tmp_path):
+    cited = "md/cp/art-16/alin-3@2009-04-14"
+    script = [{"call": "get_provision", "args": {"id": cited}}, {"findings": [finding(cited)]}]
+    result = review(tool_calling, script, tmp_path)
+    assert result.findings[-1].citations == [cited]
+    assert result.grounding.rejected == 0
+
+
+def test_exploration_tools_are_withdrawn_once_the_budget_is_spent():
+    session = ToolSession(toolset=None, as_of="2026-12-19", budget=1)  # type: ignore[arg-type]
+    session.schemas = {"get_provision": {}, "run_checks": {}}
+    assert session.offered_tools == ["get_provision"]
+    session.model_calls = 1
+    assert session.offered_tools == []

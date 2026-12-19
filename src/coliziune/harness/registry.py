@@ -17,6 +17,11 @@ DEFAULT_REGISTRY = Path("config/models.yaml")
 # Local servers ignore the key, but the OpenAI client refuses to start without one.
 _LOCAL_API_KEY = "local"
 
+MAX_OUTPUT_TOKENS = 4096
+"""Cap on one model answer, the same for every model (fairness, docs/evaluation.md). A review is about a
+thousand tokens. Without a cap, a small model that never stops repeating itself runs until the context is
+full: half an hour on a 6 GB GPU. The run then fails, or the model is asked again to answer with the tool."""
+
 
 def default_registry_path() -> Path:
     load_dotenv()
@@ -46,5 +51,5 @@ def served_models(entry: ModelEntry, timeout: float = 5.0) -> list[str]:
 def build_model(entry: ModelEntry) -> OpenAIChatModel:
     """An OpenAI-compatible chat model for one registry entry. No code path depends on the model's name."""
     provider = OpenAIProvider(base_url=entry.endpoint, api_key=_LOCAL_API_KEY)
-    settings = ModelSettings(temperature=entry.temperature)
+    settings = ModelSettings(temperature=entry.temperature, max_tokens=MAX_OUTPUT_TOKENS)
     return OpenAIChatModel(entry.model, provider=provider, settings=settings)

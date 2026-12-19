@@ -48,3 +48,14 @@ def test_rag_mode_counts_retrieved_but_keeps_other_well_formed_citations():
 def test_affected_keeps_valid_ids_once():
     answer = ModelReview(affected=["md/cp/art-16/alin-3", "md/cp/art-16/alin-3", "art. 60"])
     assert ground(answer).affected == ["md/cp/art-16/alin-3"]
+
+
+def test_a_version_id_where_a_provision_id_belongs_names_its_provision():
+    answer = ModelReview(
+        findings=[finding(target="md/cp/art-324/alin-1@2026-12-19", citations=[GOOD])],
+        affected=["md/cp/art-16/alin-3@2009-04-14", "md/cp/art-16/alin-3"],
+    )
+    result = ground(answer)
+    assert [f.target for f in result.findings] == ["md/cp/art-324/alin-1"]
+    assert result.affected == ["md/cp/art-16/alin-3"]
+    assert result.grounding.dropped == 0
