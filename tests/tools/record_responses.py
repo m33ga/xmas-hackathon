@@ -2,7 +2,8 @@
 
 For every change set in tests/fixtures/changesets/ it calls, over MCP and as of the change set's base date:
 `get_provision` and `who_cites` on each target (and `get_provision` on the unit an insert goes into),
-then `search_text` and `search_semantic` with the queries the harness builds in rag mode. Errors are
+then `search_text` and `search_semantic` with the queries the harness builds in rag mode, then
+`apply_change_set` on each target and `run_checks`. Errors are
 recorded with their message. Run it again after changing the tools or the corpus fixture:
 
     uv run python -m tests.tools.record_responses
@@ -48,6 +49,8 @@ def planned_calls(change_set: ChangeSet) -> list[Call]:
     calls += [("who_cites", {"id": target, "as_of": as_of}) for target in targets]
     for query in dict.fromkeys(queries(change_set)):
         calls += [(tool, {"query": query, "as_of": as_of, "limit": SEARCH_LIMIT}) for tool in SEARCH_TOOLS]
+    calls += [("apply_change_set", {"id": change_set.id, "provision_id": target}) for target in targets]
+    calls.append(("run_checks", {"change_set_id": change_set.id}))
     return calls
 
 
