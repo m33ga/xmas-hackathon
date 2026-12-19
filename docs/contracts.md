@@ -244,7 +244,7 @@ What a review runs on: the operations of one bill or one manual proposal against
 
 ## 4a. Proposal edits
 
-What the UI sends for a manual proposal. The server turns it into a change set with `coliziune.amendments.from_edits(edits, base_date)` (workstream 2): `edit` becomes `replace`, `insert` becomes `insert`, `repeal` becomes `repeal`, all with `confidence: "rule"`.
+What the UI sends for a manual proposal. The server turns it into a change set with `coliziune.amendments.from_edits(draft, PostgresText(conn))` (workstream 2): `edit` becomes `replace`, `insert` becomes `insert`, `repeal` becomes `repeal`, all with `confidence: "rule"`. Problems raise `EditsRejected` (or `StaleEdits`), listing every rejected edit at once.
 
 ```json
 {
