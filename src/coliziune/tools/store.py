@@ -357,3 +357,21 @@ def load_change_sets(folder: Path = FIXTURE_CHANGE_SETS_PATH) -> dict[str, list[
     for revisions in found.values():
         revisions.sort(key=lambda c: c.revision)
     return found
+
+
+def load_benchmark_change_sets(path: Path) -> dict[str, list[ChangeSet]]:
+    """Load only amendment inputs; expected answers never enter the tool store."""
+    from coliziune.contracts import GoldenCase
+
+    found: dict[str, list[ChangeSet]] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        case = GoldenCase.model_validate_json(line)
+        change_set = case.change_set
+        revisions = found.setdefault(change_set.id, [])
+        if revisions and revisions[0] != change_set:
+            raise ValueError(f"benchmark must use a single revision per change set id: {change_set.id}")
+        if not revisions:
+            revisions.append(change_set)
+    return found

@@ -40,9 +40,15 @@ class PostgresStore:
     one, only `search_semantic` is unavailable.
     """
 
-    def __init__(self, conn: psycopg.Connection, embedder: Embedder | None = None) -> None:
+    def __init__(
+        self,
+        conn: psycopg.Connection,
+        embedder: Embedder | None = None,
+        benchmark_changes: dict[str, list[ChangeSet]] | None = None,
+    ) -> None:
         self._conn = conn
         self._embedder = embedder
+        self._benchmark_changes = benchmark_changes or {}
 
     def provision(self, provision_id: str) -> Provision | None:
         """The provision row, or None when the corpus does not have it."""
@@ -123,6 +129,15 @@ class PostgresStore:
 
     def change_set(self, change_set_id: str, revision: int | None = None) -> ChangeSet | None:
         """A stored change set (table `change_set`): the given revision, or the latest one."""
+        if change_set_id in self._benchmark_changes:
+            return next(
+                (
+                    c
+                    for c in self._benchmark_changes[change_set_id]
+                    if revision is None or c.revision == revision
+                ),
+                None,
+            )
         row = self._conn.execute(
             "select body from change_set where id = %s and (%s::int is null or revision = %s)"
             " order by revision desc limit 1",

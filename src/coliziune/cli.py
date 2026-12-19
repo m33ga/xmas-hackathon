@@ -578,13 +578,16 @@ def tools_serve(
         Path | None,
         typer.Option(help="Corpus SQL fixture for --fake (default: tests/fixtures/corpus/cp-sample.sql)"),
     ] = None,
+    benchmark: Annotated[
+        Path | None, typer.Option(exists=True, help="Isolated benchmark change-set overlay (JSONL)")
+    ] = None,
 ) -> None:
     """Serve the MCP tools over stdio, or over streamable HTTP with --http.
 
     Without --fake the tools read the corpus in Postgres (DATABASE_URL), and search_semantic embeds queries
     with the model at EMBEDDINGS_URL.
     """
-    server = _fake_tool_server(corpus) if fake else _postgres_tool_server()
+    server = _fake_tool_server(corpus, benchmark) if fake else _postgres_tool_server(benchmark)
     if http is None:
         server.run("stdio")  # stdout carries the protocol: print nothing else there
         return
@@ -592,7 +595,7 @@ def tools_serve(
     server.run("streamable-http", host="127.0.0.1", port=http)
 
 
-def _fake_tool_server(corpus: Path | None) -> "MCPServer":
+def _fake_tool_server(corpus: Path | None, benchmark: Path | None = None) -> "MCPServer":
     from coliziune.tools.server import fake_server
     from coliziune.tools.store import FIXTURE_CORPUS_PATH
 
@@ -600,10 +603,10 @@ def _fake_tool_server(corpus: Path | None) -> "MCPServer":
     if not path.is_file():
         typer.echo(f"error: no corpus fixture at {path}", err=True)
         raise typer.Exit(1)
-    return fake_server(path)
+    return fake_server(path, benchmark=benchmark)
 
 
-def _postgres_tool_server() -> "MCPServer":
+def _postgres_tool_server(benchmark: Path | None = None) -> "MCPServer":
     import psycopg
 
     from coliziune.embeddings import HttpEmbedder
@@ -624,7 +627,7 @@ def _postgres_tool_server() -> "MCPServer":
         typer.echo("warning: no chunks, so searches find nothing; run `coliziune corpus index`", err=True)
     embedder = HttpEmbedder()
     typer.echo(f"search_semantic embeds queries with {embedder.model} at {embedder.url}", err=True)
-    return postgres_server(conn, embedder)
+    return postgres_server(conn, embedder, benchmark=benchmark)
 
 
 @corpus_app.command("index")
@@ -676,4 +679,61 @@ def corpus_verify(
         typer.echo(
             f"{r.in_force.isoformat()}  {r.identical}/{r.compared}  {r.rate:.1%}  missing {len(r.missing)}"
         )
+    typer.echo(f"wrote {out}")
+
+
+bench_app = typer.Typer(help="Local benchmark matrix and reproducible report.", no_args_is_help=True)
+app.add_typer(bench_app, name="bench")
+
+
+@bench_app.command("run")
+def bench_run(
+    models: Annotated[str, typer.Option(help="Comma-separated registry model ids")],
+    corpus_snapshot: Annotated[str, typer.Option(help="Exact corpus snapshot identifier or fixture hash")],
+    golden: Annotated[Path, typer.Option(exists=True)] = Path("bench/golden/smoke.jsonl"),
+    modes: str = "bare,rag,harness",
+    split: str = "smoke",
+    repeats: Annotated[int, typer.Option(min=1)] = 3,
+    run_id: str = "local-smoke",
+) -> None:
+    """Run or resume a model/mode/case matrix, recording every trial."""
+    import re
+
+    from coliziune.bench.runner import Split, execute_matrix
+    from coliziune.harness import load_models
+    from coliziune.harness.errors import ServiceUnavailable
+
+    selected = [item.strip() for item in modes.split(",")]
+    if any(mode not in MODES for mode in selected) or split not in ("smoke", "dev", "test"):
+        raise typer.BadParameter("unknown mode or split")
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", run_id):
+        raise typer.BadParameter("run id must be a safe directory name")
+    try:
+        counts = execute_matrix(
+            Path("bench/runs") / run_id,
+            golden,
+            load_models(),
+            [m.strip() for m in models.split(",")],
+            cast(list[Mode], selected),
+            cast(Split, split),
+            repeats,
+            corpus_snapshot,
+            progress=typer.echo,
+        )
+    except (ValueError, KeyError, ServiceUnavailable) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(str(counts))
+
+
+@bench_app.command("report")
+def bench_report(run_id: str, out: Path = Path("docs/benchmark.md")) -> None:
+    """Regenerate the Markdown report from completed stored trials."""
+    import re
+
+    from coliziune.bench.report import report
+
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", run_id):
+        raise typer.BadParameter("run id must be a safe directory name")
+    out.write_text(report(Path("bench/runs") / run_id), encoding="utf-8")
     typer.echo(f"wrote {out}")

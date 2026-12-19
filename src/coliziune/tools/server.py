@@ -37,6 +37,7 @@ from coliziune.tools.store import (
     FIXTURE_CHANGE_SETS_PATH,
     FIXTURE_CORPUS_PATH,
     Store,
+    load_benchmark_change_sets,
     load_change_sets,
     load_sql_fixture,
 )
@@ -140,18 +141,26 @@ def build_server(store: Store, name: str = SERVER_NAME) -> MCPServer:
     return server
 
 
-def postgres_server(conn: psycopg.Connection, embedder: Embedder | None = None) -> MCPServer:
+def postgres_server(
+    conn: psycopg.Connection, embedder: Embedder | None = None, benchmark: Path | None = None
+) -> MCPServer:
     """The tool server over the corpus in Postgres. Give it an autocommit connection, so every call sees
     the corpus as the daily sync left it; `embedder` must be the model that embedded the chunks."""
-    return build_server(PostgresStore(conn, embedder))
+    return build_server(
+        PostgresStore(conn, embedder, load_benchmark_change_sets(benchmark) if benchmark else None)
+    )
 
 
 def fake_server(
-    corpus: Path = FIXTURE_CORPUS_PATH, change_sets: Path = FIXTURE_CHANGE_SETS_PATH
+    corpus: Path = FIXTURE_CORPUS_PATH,
+    change_sets: Path = FIXTURE_CHANGE_SETS_PATH,
+    benchmark: Path | None = None,
 ) -> MCPServer:
     """The tool server over a corpus SQL fixture and change set fixtures, held in memory."""
     store = load_sql_fixture(corpus)
     store.change_sets = load_change_sets(change_sets) if change_sets.is_dir() else {}
+    if benchmark:
+        store.change_sets.update(load_benchmark_change_sets(benchmark))
     return build_server(store, name=f"{SERVER_NAME}-fake")
 
 
