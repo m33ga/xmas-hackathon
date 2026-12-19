@@ -529,8 +529,11 @@ def corpus_rebuild(
     raw_dir: Annotated[
         Path | None, typer.Option(help="Raw store folder (default RAW_DIR or data/raw)")
     ] = None,
+    base_only: Annotated[
+        bool, typer.Option("--base-only", help="Only the base text, without replaying amending laws")
+    ] = False,
 ) -> None:
-    """Rebuild an act from its stored republication: provisions and references; logs a pipeline_run."""
+    """Rebuild an act: its republication, then every amending law since; logs a pipeline_run."""
     import json
 
     from coliziune.corpus import rebuild as corpus
@@ -540,7 +543,7 @@ def corpus_rebuild(
     store = RawStore(raw_dir or raw_root())
     with connect(autocommit=True) as conn, record_run(conn, corpus.JOB) as run:
         try:
-            stats = corpus.rebuild(conn, store, act)
+            stats = corpus.rebuild(conn, store, act, base_only=base_only)
         except (corpus.MissingSource, ValueError) as error:
             run.error = str(error)
             typer.echo(f"error: {error}", err=True)
