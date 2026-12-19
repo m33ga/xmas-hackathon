@@ -13,7 +13,7 @@ from datetime import date
 from pathlib import Path
 from typing import Protocol
 
-from coliziune.contracts import ChangeSet, ProvisionId, ProvisionVersion
+from coliziune.contracts import ActSummary, ChangeSet, ProvisionId, ProvisionVersion
 from coliziune.tools import fulltext, similarity
 
 FIXTURE_CORPUS = Path("tests/fixtures/corpus/cp-sample.sql")
@@ -103,6 +103,19 @@ class Store(Protocol):
         """
         ...
 
+    def list_acts(self, kind: str | None) -> list[ActSummary]:
+        """The acts in the corpus, of one kind or all, with their number of provisions, by id."""
+        ...
+
+    def history(self, provision_id: str) -> list[ProvisionVersion]:
+        """Every version of a provision, oldest first; empty when the corpus does not have it."""
+        ...
+
+    def definition_candidates(self, as_of: date, act: str | None) -> list[ProvisionVersion]:
+        """Versions in force that may define a term ("Prin ... se înțelege", "... se consideră ...").
+        `get_definitions` decides which ones define the term asked."""
+        ...
+
     def search_text(self, query: str, as_of: date, act: str | None, limit: int) -> list[TextMatch]:
         """Full-text search over the versions in force on `as_of`, best first, at most `limit`.
 
@@ -162,6 +175,33 @@ class MemoryStore:
         around = set(enclosing_ids(provision_id))
         prefix = provision_id + "/"
         return [r for r in self.references if r.to_provision in around or r.to_provision.startswith(prefix)]
+
+    def list_acts(self, kind: str | None) -> list[ActSummary]:
+        """The acts in the corpus, of one kind or all, with their number of provisions, by id."""
+        return [
+            ActSummary(
+                id=act.id,
+                kind=act.kind,
+                title=act.title,
+                in_force_on=act.in_force_on,
+                provisions=sum(1 for p in self.provisions.values() if p.act_id == act.id),
+            )
+            for act in sorted(self.acts.values(), key=lambda a: a.id)
+            if kind is None or act.kind == kind
+        ]
+
+    def history(self, provision_id: str) -> list[ProvisionVersion]:
+        """Every version of a provision, oldest first; empty when the corpus does not have it."""
+        return list(self.versions.get(provision_id, []))
+
+    def definition_candidates(self, as_of: date, act: str | None) -> list[ProvisionVersion]:
+        """Versions in force that may define a term, in the order of the law."""
+        found = [
+            version
+            for _, version, _ in self._in_force(as_of, act)
+            if fulltext.DEFINITION_HINT_RE.search(fulltext.fold(version.text))
+        ]
+        return sorted(found, key=lambda version: document_order(self, version.provision_id))
 
     def search_text(self, query: str, as_of: date, act: str | None, limit: int) -> list[TextMatch]:
         """Full-text search with the approximate matching of `fulltext`, best first, then in law order."""

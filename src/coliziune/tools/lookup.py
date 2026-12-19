@@ -1,8 +1,17 @@
-"""Lookup tools of contract 5 that read one provision: `get_provision`."""
+"""Lookup tools of contract 5: `get_provision`, `get_article`, `get_history` and `list_acts`."""
 
 from datetime import date
 
-from coliziune.contracts import DEFAULT_MAX_CHARS, ProvisionId, ProvisionView
+from coliziune.contracts import (
+    DEFAULT_MAX_CHARS,
+    ActSummary,
+    ArticleView,
+    HistoryEntry,
+    ProvisionId,
+    ProvisionView,
+    validate_act_id,
+)
+from coliziune.contracts import provision_id as build_id
 from coliziune.tools.errors import ProvisionNotFound
 from coliziune.tools.store import Store, inherited_heading
 from coliziune.tools.text import trim
@@ -50,3 +59,54 @@ def children_in_force(store: Store, provision_id: str, as_of: date) -> list[str]
         if version is not None and version.text:
             ids.append(child.id)
     return ids
+
+
+def get_article(
+    store: Store, act: str, article: str, as_of: date | None = None, max_chars: int = DEFAULT_MAX_CHARS
+) -> ArticleView:
+    """A whole article as in force on `as_of`, with every unit inside it expanded, in the order of the law.
+
+    `article` is written as in the law or as in an id: "326", "106¹", "106^1" and "106-1" are the same.
+    Each unit's text is cut to `max_chars` on its own.
+    """
+    validate_act_id(act)
+    pid = str(build_id(act, art=article))
+    day = as_of or date.today()
+    return _article_view(store, get_provision(store, pid, day, max_chars), day, max_chars)
+
+
+def _article_view(store: Store, view: ProvisionView, day: date, max_chars: int) -> ArticleView:
+    children = [
+        _article_view(store, get_provision(store, child, day, max_chars), day, max_chars)
+        for child in view.children
+    ]
+    return ArticleView(**view.model_dump(exclude={"children"}), children=children)
+
+
+def get_history(store: Store, provision_id: str, max_chars: int = DEFAULT_MAX_CHARS) -> list[HistoryEntry]:
+    """Every version of a provision, oldest first, each with the act that amended it."""
+    if max_chars < 1:
+        raise ValueError(f"max_chars must be at least 1, got {max_chars}")
+    canonical = str(ProvisionId.parse(provision_id))
+    versions = store.history(canonical)
+    if not versions:
+        raise ProvisionNotFound(f"no provision {canonical} in the corpus")
+    entries = []
+    for version in versions:
+        text, truncated = trim(version.text, max_chars)
+        entries.append(
+            HistoryEntry(
+                version=version.version_id,
+                valid_from=version.valid_from,
+                valid_to=version.valid_to,
+                amended_by=version.amended_by,
+                text=text,
+                truncated=truncated,
+            )
+        )
+    return entries
+
+
+def list_acts(store: Store, kind: str | None = None) -> list[ActSummary]:
+    """The corpus map: every act, or every act of one kind ("code", "law", ...), with its provisions."""
+    return store.list_acts(kind)
