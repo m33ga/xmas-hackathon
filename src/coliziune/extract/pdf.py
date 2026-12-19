@@ -41,6 +41,8 @@ class Line:
     """0 for a row across the page (or a one-column page), 1 for the left column, 2 for the right."""
     top: float
     text: str
+    bold: bool = False
+    """Most of the line is set in a bold font (headings: article captions, parts, chapters)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,9 +63,7 @@ def pdf_text(data: bytes) -> PdfText:
             if not words:
                 empty.append(number)
                 continue
-            lines += [
-                Line(number, column, top, text) for column, top, text in reading_order(words, page.width)
-            ]
+            lines += reading_order(words, page.width, page=number)
         return PdfText(tuple(lines), len(pdf.pages), tuple(empty))
 
 
@@ -72,7 +72,12 @@ def page_words(chars: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
     if not chars:
         return []
     body = Counter(round(c["size"], 1) for c in chars).most_common(1)[0][0]
-    return extract_words(mark_superscripts(chars, body))
+    words = extract_words(mark_superscripts(chars, body), return_chars=True)
+    for word in words:  # a word may mix fonts (a ţ from another font), so boldness is counted per char
+        word["bold"] = sum("Bold" in str(c.get("fontname", "")) for c in word.pop("chars")) * 2 > len(
+            word["text"]
+        )
+    return words
 
 
 def mark_superscripts(chars: Sequence[dict[str, Any]], body: float) -> list[dict[str, Any]]:
@@ -128,14 +133,14 @@ def find_gutter(words: Sequence[dict[str, Any]], width: float) -> float | None:
     return gutter
 
 
-def reading_order(words: Sequence[dict[str, Any]], width: float) -> list[tuple[int, float, str]]:
-    """(column, top, text) for each line of one page, in reading order."""
+def reading_order(words: Sequence[dict[str, Any]], width: float, page: int = 1) -> list[Line]:
+    """Every line of one page, in reading order."""
     gutter = find_gutter(words, width)
     if gutter is None:
-        return [(FULL, row[0]["top"], _join(row)) for row in rows(words)]
-    ordered: list[tuple[int, float, str]] = []
-    left: list[tuple[int, float, str]] = []
-    right: list[tuple[int, float, str]] = []
+        return [_line(page, FULL, row) for row in rows(words)]
+    ordered: list[Line] = []
+    left: list[Line] = []
+    right: list[Line] = []
 
     def flush() -> None:
         ordered.extend(left)
@@ -146,17 +151,19 @@ def reading_order(words: Sequence[dict[str, Any]], width: float) -> list[tuple[i
     for row in rows(words):
         if any(w["x0"] < gutter < w["x1"] for w in row):
             flush()
-            ordered.append((FULL, row[0]["top"], _join(row)))
+            ordered.append(_line(page, FULL, row))
             continue
         left_words = [w for w in row if w["x1"] <= gutter]
         right_words = [w for w in row if w["x0"] >= gutter]
         if left_words:
-            left.append((LEFT, left_words[0]["top"], _join(left_words)))
+            left.append(_line(page, LEFT, left_words))
         if right_words:
-            right.append((RIGHT, right_words[0]["top"], _join(right_words)))
+            right.append(_line(page, RIGHT, right_words))
     flush()
     return ordered
 
 
-def _join(words: Sequence[dict[str, Any]]) -> str:
-    return " ".join(w["text"] for w in words)
+def _line(page: int, column: int, words: Sequence[dict[str, Any]]) -> Line:
+    text = " ".join(w["text"] for w in words)
+    bold = sum(len(w["text"]) for w in words if w.get("bold"))
+    return Line(page, column, words[0]["top"], text, bold * 2 > len(text.replace(" ", "")))
