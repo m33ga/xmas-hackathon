@@ -1,0 +1,131 @@
+{
+  "change_set": "manual-5b1c2f3a-8d4e-4c6b-9a7f-0e1d2c3b4a51",
+  "revision": 1,
+  "corpus": "tests/fixtures/corpus/cp-sample.sql",
+  "calls": [
+    {
+      "tool": "get_provision",
+      "arguments": {
+        "id": "md/cp/art-326/alin-1",
+        "as_of": "2026-12-19"
+      },
+      "result": {
+        "id": "md/cp/art-326/alin-1",
+        "version": "md/cp/art-326/alin-1@2009-04-14",
+        "act": "cp",
+        "heading": "Traficul de influență",
+        "text": "(1) Primirea sau extorcarea de bani, titluri de valoare, alte bunuri sau avantaje patrimoniale, acceptarea de servicii, bunuri sau avantaje, personal sau prin mijlocitor, pentru sine sau pentru o altă persoană, săvîrșite intenționat de către o persoană care are influență sau care susține că are influență asupra unui funcționar, în scopul de a-l face să îndeplinească ori să nu îndeplinească acțiuni ce intră în obligațiile lui de serviciu, indiferent dacă asemenea acțiuni au fost sau nu săvîrșite,\nse pedepsesc cu amendă în mărime de la 500 la 1.500 unități convenționale sau cu închisoare de pînă la 3 ani.",
+        "valid_from": "2009-04-14",
+        "valid_to": null,
+        "amended_by": null,
+        "children": [],
+        "truncated": false
+      }
+    },
+    {
+      "tool": "who_cites",
+      "arguments": {
+        "id": "md/cp/art-326/alin-1",
+        "as_of": "2026-12-19"
+      },
+      "result": [
+        {
+          "from_id": "md/cp/art-326/alin-3",
+          "version": "md/cp/art-326/alin-3@2009-04-14",
+          "citation": "alin.(1) sau (2)",
+          "snippet": "(3) Acțiunile prevăzute la alin.(1) sau (2), săvîrșite:\na) cu primirea de bunuri sau avantaje în proporții deosebit de mari;\nb) în interesul unui grup criminal org..."
+        }
+      ]
+    },
+    {
+      "tool": "search_text",
+      "arguments": {
+        "query": "art. 326 alin. (1) Codul penal (1) Pretinderea, acceptarea sau primirea, personal sau prin mijlocitor, de bani, titluri de valoare, servicii, privilegii, alte bunuri sau avantaje, pentru sine sau pentru o altă persoană, de către o persoană care are influență sau care susține că are influență asupra unei persoane publice, persoane cu funcție de demnitate publică, persoane publice străine, funcționar internațional, pentru a-l face să îndeplinească sau nu ori să întârzie sau să grăbească îndeplinirea unei acțiuni în exercitarea funcției sale, indiferent dacă asemenea acțiuni au fost sau nu săvârș",
+        "as_of": "2026-12-19",
+        "limit": 5
+      },
+      "result": [
+        {
+          "id": "md/cp/art-326",
+          "version": "md/cp/art-326@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "Articolul 326. Traficul de influență\n(1) Primirea sau extorcarea de bani, titluri de valoare, alte bunuri sau avantaje patrimoniale, ...",
+          "score": 30.9815
+        },
+        {
+          "id": "md/cp/art-326/alin-1",
+          "version": "md/cp/art-326/alin-1@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "(1) Primirea sau extorcarea de bani, titluri de valoare, alte bunuri sau avantaje patrimoniale, acceptarea de servicii, bunuri sau a...",
+          "score": 29.975
+        },
+        {
+          "id": "md/cp/art-60",
+          "version": "md/cp/art-60@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "Articolul 60. Prescripția tragerii la răspundere penală\n(1) Persoana se liberează de răspundere penală dacă din ziua săvîrșirii infracțiunii au expirat următoarele termene:\na) 2 ani de la ...",
+          "score": 7.9722
+        },
+        {
+          "id": "md/cp/art-95",
+          "version": "md/cp/art-95@2009-04-14",
+          "heading": "Liberarea de la executarea pedepsei a persoanelor grav bolnave",
+          "snippet": "Articolul 95. Liberarea de la executarea pedepsei a persoanelor grav bolnave\n(1) Persoana care, în timpul executării pedepsei, s-a îmbolnăvit de o boală psihică, ce o lipsește de posi...",
+          "score": 7.9231
+        },
+        {
+          "id": "md/cp/art-326/alin-2",
+          "version": "md/cp/art-326/alin-2@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "(2) Aceleași acțiuni urmate de influența promisă sau de obținerea rezultatului urmărit, săvîrșite:\nb) de două sau mai multe persoane;\nc) cu ...",
+          "score": 7.8889
+        }
+      ]
+    },
+    {
+      "tool": "search_semantic",
+      "arguments": {
+        "query": "art. 326 alin. (1) Codul penal (1) Pretinderea, acceptarea sau primirea, personal sau prin mijlocitor, de bani, titluri de valoare, servicii, privilegii, alte bunuri sau avantaje, pentru sine sau pentru o altă persoană, de către o persoană care are influență sau care susține că are influență asupra unei persoane publice, persoane cu funcție de demnitate publică, persoane publice străine, funcționar internațional, pentru a-l face să îndeplinească sau nu ori să întârzie sau să grăbească îndeplinirea unei acțiuni în exercitarea funcției sale, indiferent dacă asemenea acțiuni au fost sau nu săvârș",
+        "as_of": "2026-12-19",
+        "limit": 5
+      },
+      "result": [
+        {
+          "id": "md/cp/art-326/alin-1",
+          "version": "md/cp/art-326/alin-1@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "(1) Primirea sau extorcarea de bani, titluri de valoare, alte bunuri sau avantaje patrimoniale, acceptarea de servicii, bunuri sau avantaje, personal sau prin mijlocitor, pentru sine sau pentru o altă persoană, săvîrșite intenționat de cătr...",
+          "score": 0.8408
+        },
+        {
+          "id": "md/cp/art-326",
+          "version": "md/cp/art-326@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "Articolul 326. Traficul de influență\n(1) Primirea sau extorcarea de bani, titluri de valoare, alte bunuri sau avantaje patrimoniale, acceptarea de servicii, bunuri sau avantaje, personal sau prin mijlocitor, pentru sine sau pentru o altă pe...",
+          "score": 0.7423
+        },
+        {
+          "id": "md/cp/art-60",
+          "version": "md/cp/art-60@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "Articolul 60. Prescripția tragerii la răspundere penală\n(1) Persoana se liberează de răspundere penală dacă din ziua săvîrșirii infracțiunii au expirat următoarele termene:\na) 2 ani de la săvîrșirea unei infracțiuni ușoare;\nb) 5 ani de la s...",
+          "score": 0.5891
+        },
+        {
+          "id": "md/cp/art-97",
+          "version": "md/cp/art-97@2009-04-14",
+          "heading": "Prescripția executării sentinței de condamnare",
+          "snippet": "Articolul 97. Prescripția executării sentinței de condamnare\n(1) Sentința de condamnare nu se pune în executare dacă acest lucru nu a fost făcut în următoarele termene, calculate din ziua în care aceasta a rămas definitivă:\na) 2 ani, în caz...",
+          "score": 0.5814
+        },
+        {
+          "id": "md/cp/art-326/alin-2",
+          "version": "md/cp/art-326/alin-2@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "(2) Aceleași acțiuni urmate de influența promisă sau de obținerea rezultatului urmărit, săvîrșite:\nb) de două sau mai multe persoane;\nc) cu primirea de bunuri sau avantaje în proporții mari,\nse pedepsesc cu amendă în mărime de la 1.000 la 3...",
+          "score": 0.5535
+        }
+      ]
+    }
+  ]
+}

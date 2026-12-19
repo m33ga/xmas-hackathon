@@ -1,0 +1,58 @@
+import json
+from functools import cache
+from pathlib import Path
+
+import pytest
+
+from coliziune.contracts import CitingHit, ProvisionView, SearchHit
+from tests.tools.record_responses import CHANGE_SETS, RECORDINGS, recordings
+
+RERUN = "run `uv run python -m tests.tools.record_responses`"
+RESULT_MODELS = {
+    "get_provision": ProvisionView,
+    "who_cites": CitingHit,
+    "search_text": SearchHit,
+    "search_semantic": SearchHit,
+}
+
+
+@cache
+def expected() -> dict[Path, str]:
+    return recordings()
+
+
+def test_every_change_set_has_a_recording():
+    change_sets = {path.name for path in CHANGE_SETS.glob("*.json")}
+
+    assert {path.name for path in RECORDINGS.glob("*.json")} == change_sets, RERUN
+
+
+@pytest.mark.parametrize("name", sorted(path.name for path in CHANGE_SETS.glob("*.json")))
+def test_recording_is_up_to_date(name: str):
+    path = RECORDINGS / name
+
+    assert path.exists(), f"no recording for {name}: {RERUN}"
+    assert path.read_text(encoding="utf-8") == expected()[path], f"{name} is out of date: {RERUN}"
+
+
+@pytest.mark.parametrize("path", sorted(RECORDINGS.glob("*.json")), ids=lambda path: path.stem)
+def test_recorded_results_follow_the_contracts(path: Path):
+    recording = json.loads(path.read_text(encoding="utf-8"))
+
+    for call in recording["calls"]:
+        if "error" in call:
+            assert call["error"].startswith(f"Error executing tool {call['tool']}: ")
+            continue
+        model = RESULT_MODELS[call["tool"]]
+        result = call["result"]
+        for item in result if isinstance(result, list) else [result]:
+            model.model_validate(item)
+
+
+def test_penalty_cut_recording_has_the_text_in_force_and_who_cites_it():
+    recording = json.loads((RECORDINGS / "manual-cp-326-penalty-cut.json").read_text(encoding="utf-8"))
+    calls = {call["tool"]: call for call in recording["calls"]}
+
+    assert calls["get_provision"]["result"]["version"] == "md/cp/art-326/alin-1@2009-04-14"
+    assert [hit["from_id"] for hit in calls["who_cites"]["result"]] == ["md/cp/art-326/alin-3"]
+    assert calls["search_text"]["result"][0]["id"].startswith("md/cp/art-326")

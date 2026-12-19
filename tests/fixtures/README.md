@@ -51,3 +51,23 @@ Criminal Code sample for building against before the real corpus lands. Load it 
 - `act.published_on` and `gazette_ref` give the republication; `in_force_on` is left empty until checked.
 
 **Cross-check.** Each unit was compared with the 2016 consolidated text of the old State Register (lex.justice.md, archived). 31 units are identical. The 7 that differ were all amended after 2009, as the register notes show: art. 60 alin. (8) by Laws 252/2012 and 56/2014, art. 95 alin. (2) by Law 213/2012, and art. 326 by Law 245/2011.
+
+## Tool responses (WS3)
+
+What the MCP tool server answers for each change set above, served over the corpus fixture. There is one file per change set, with the same name as the change set file. Use them to test a consumer of the tools without running the server, or start the server itself with `uv run coliziune tools serve --fake` (add `--http 8765` for the harness).
+
+**Content.** Every call goes over MCP, as of the change set's `base_date`, in this order:
+
+- `get_provision` on each target, and on the unit an insert goes into;
+- `who_cites` on each target;
+- `search_text` and `search_semantic` (limit 5) with the queries the harness builds in rag mode.
+
+Each entry is `{"tool", "arguments", "result"}`, or `{"tool", "arguments", "error"}` with the message the model would read.
+
+**How to update.** The files are generated: run `uv run python -m tests.tools.record_responses`. `tests/tools/test_recorded_responses.py` fails while a file is out of date, for example after a change to the tools or the corpus fixture.
+
+**What to expect.**
+
+- `manual-cp-326-penalty-cut.json`: the 2009 text of art. 326 alin. (1), cited by alin. (3).
+- `manual-cp-broken-reference.json`: the new alin. (4) is not in the corpus yet, so `get_provision` and `who_cites` give "no provision ... in the corpus". Art. 326 itself is recorded with its three alineate.
+- `bill-363-2026.json`: art. 190¹ and art. 284 are not in the corpus fixture, so every lookup is an error. Only the searches return hits.
