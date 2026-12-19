@@ -11,7 +11,9 @@ steps:
     run: corpus index --changed-only
     needs: [corpus]
   - name: bills
-    run: bills sync
+    # --rebuild-change-sets: when the corpus step loaded new versions, bills that were not reviewable
+    # (their act was not consolidated yet) get a new revision. Local only: no extra portal requests.
+    run: bills sync --rebuild-change-sets
   - name: queue-bills
     run: reviews queue-bills
     needs: [bills]
