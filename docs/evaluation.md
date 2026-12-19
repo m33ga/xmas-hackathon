@@ -68,7 +68,7 @@ Results are reported with 95% confidence intervals from bootstrapping over cases
 
 ## Fairness
 
-- The same task text, case order, temperature (0.1), context limit and output format for every model in a mode.
+- The same task text, case order, temperature (0.1), context limit, output format and cap on answer length (4096 tokens, `MAX_OUTPUT_TOKENS`) for every model in a mode.
 - The same embedding model and index for `rag` and `harness`, whatever the chat model.
 - No per-model prompt tuning. Per-model settings are limited to what `config/models.yaml` allows (endpoint, tool calling mode, context).
 - Models that fail to produce valid output count as failures, not as missing data.
