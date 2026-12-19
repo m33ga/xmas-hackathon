@@ -91,3 +91,12 @@ def test_steps_run_in_order_and_failures_block_what_needs_them(tmp_path):
 )
 def test_next_run_is_the_next_occurrence(now, expected):
     assert next_run("02:00", now) == expected
+
+
+def test_bills_step_rebuilds_change_sets_after_the_corpus() -> None:
+    steps = load_schedule(Path("config/schedule.yaml")).steps
+    names = [step.name for step in steps]
+    bills = steps[names.index("bills")]
+    assert bills.run == "bills sync --rebuild-change-sets"
+    assert names.index("corpus") < names.index("bills")
+    assert available(bills.run, CLI)
