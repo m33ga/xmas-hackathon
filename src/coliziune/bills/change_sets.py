@@ -33,6 +33,7 @@ BILL_ACT_TYPE = "proiect"
 
 _NEEDS_FIND: frozenset[str] = frozenset({"substitute", "delete_words"})
 _WS_RE = re.compile(r"\s+")
+_SPELLING_FOLD = str.maketrans("âÂ", "îÎ")
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,7 +210,10 @@ def _text_in_force(corpus: Corpus, provision: str, on: date) -> str | None:
 
 
 def _squash(text: str) -> str:
-    return _WS_RE.sub(" ", text).strip()
+    """Text as compared when looking for words: one space between words, and the two spellings of the
+    same sound folded together (â as î, as `ro_fold` does in the database), so a bill that writes "până"
+    finds "pînă" in a provision printed before 1993."""
+    return _WS_RE.sub(" ", text).strip().translate(_SPELLING_FOLD)
 
 
 def _quote(op: AmendmentOp) -> str:
