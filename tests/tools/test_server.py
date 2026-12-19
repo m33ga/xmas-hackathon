@@ -1,4 +1,5 @@
 import asyncio
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -210,7 +211,13 @@ def test_cli_without_postgres_says_how_to_start_it(monkeypatch: pytest.MonkeyPat
 @pytest.mark.integration
 def test_cli_serves_the_postgres_tools_over_stdio(tmp_path: Path):
     cli = ["-c", "from coliziune.cli import app; app()"]
-    transport = StdioTransport(command=sys.executable, args=[*cli, "tools", "serve"], cwd=str(tmp_path))
+    # MCP stdio clients pass only a minimal environment: hand over DATABASE_URL (the test database)
+    transport = StdioTransport(
+        command=sys.executable,
+        args=[*cli, "tools", "serve"],
+        cwd=str(tmp_path),
+        env={"DATABASE_URL": os.environ["DATABASE_URL"]},
+    )
 
     async def run() -> tuple[str, set[str]]:
         async with Client(transport) as client:
