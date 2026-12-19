@@ -1,13 +1,16 @@
-"""In-memory copy of the corpus tables (contract 2), for the fake tool server and for tests.
+"""Access to the corpus tables (contract 2) for the tools, and an in-memory copy of them.
 
-`load_sql_fixture` reads a SQL fixture such as `tests/fixtures/corpus/cp-sample.sql` without Postgres:
-its inserts run in an in-memory SQLite database, and the rows are copied into Python objects.
+The tools read the corpus only through `Store`. `MemoryStore` serves the fake tool server and the tests;
+a Postgres store will serve the real one. `load_sql_fixture` reads a SQL fixture such as
+`tests/fixtures/corpus/cp-sample.sql` without Postgres: its inserts run in an in-memory SQLite database,
+and the rows are copied into Python objects.
 """
 
 import sqlite3
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from typing import Protocol
 
 from coliziune.contracts import ProvisionVersion
 
@@ -55,6 +58,22 @@ class Reference:
     citation: str
 
 
+class Store(Protocol):
+    """What the tools read from the corpus."""
+
+    def provision(self, provision_id: str) -> Provision | None:
+        """The provision row, or None when the corpus does not have it."""
+        ...
+
+    def version_at(self, provision_id: str, as_of: date) -> ProvisionVersion | None:
+        """The version in force on `as_of`, or None when the provision did not exist then."""
+        ...
+
+    def children(self, provision_id: str) -> list[Provision]:
+        """The units directly inside a provision, in the order of the law."""
+        ...
+
+
 @dataclass
 class MemoryStore:
     """The corpus held in memory. Versions of each provision are kept oldest first."""
@@ -63,6 +82,10 @@ class MemoryStore:
     provisions: dict[str, Provision]
     versions: dict[str, list[ProvisionVersion]]
     references: list[Reference]
+
+    def provision(self, provision_id: str) -> Provision | None:
+        """The provision row, or None when the corpus does not have it."""
+        return self.provisions.get(provision_id)
 
     def version_at(self, provision_id: str, as_of: date) -> ProvisionVersion | None:
         """The version in force on `as_of`, or None when the provision did not exist then.

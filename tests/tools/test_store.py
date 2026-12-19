@@ -1,19 +1,15 @@
 from datetime import date
-from pathlib import Path
 
 import pytest
 
 from coliziune.contracts import ProvisionVersion
-from coliziune.tools.store import FIXTURE_CORPUS, MemoryStore, Provision, load_sql_fixture
-
-ROOT = Path(__file__).parents[2]
-BASE = date(2009, 4, 14)
-TODAY = date(2026, 12, 19)
+from coliziune.tools.store import MemoryStore, Provision
+from tests.tools.examples import BASE, TODAY, fixture_store
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def store() -> MemoryStore:
-    return load_sql_fixture(ROOT / FIXTURE_CORPUS)
+    return fixture_store()
 
 
 def test_fixture_corpus_is_loaded(store: MemoryStore):
