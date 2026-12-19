@@ -13,7 +13,7 @@ from typing import Any
 
 import psycopg
 
-from coliziune.contracts import ChangeSet, ProvisionVersion
+from coliziune.contracts import ActSummary, ChangeSet, ProvisionVersion
 from coliziune.embeddings import Embedder, EmbeddingError, as_pgvector
 from coliziune.tools import fulltext
 from coliziune.tools.errors import SearchUnavailable
@@ -62,6 +62,38 @@ class PostgresStore:
         """The units directly inside a provision, in the order of the law."""
         rows = self._conn.execute(f"{_PROVISION} where parent_id = %s order by ordinal", (provision_id,))
         return [Provision(*row) for row in rows]
+
+    def list_acts(self, kind: str | None) -> list[ActSummary]:
+        """The acts in the corpus, of one kind or all, with their number of provisions, by id."""
+        rows = self._conn.execute(
+            "select a.id, a.kind, a.title, a.in_force_on, count(p.id) from act a"
+            " left join provision p on p.act_id = a.id"
+            " where %(kind)s::text is null or a.kind = %(kind)s"
+            " group by a.id order by a.id",
+            {"kind": kind},
+        )
+        return [ActSummary(id=i, kind=k, title=t, in_force_on=f, provisions=n) for i, k, t, f, n in rows]
+
+    def history(self, provision_id: str) -> list[ProvisionVersion]:
+        """Every version of a provision, oldest first; empty when the corpus does not have it."""
+        rows = self._conn.execute(f"{_VERSION} where provision_id = %s order by valid_from", (provision_id,))
+        return [_version(row) for row in rows]
+
+    def definition_candidates(self, as_of: date, act: str | None) -> list[ProvisionVersion]:
+        """Versions in force whose text uses a defining verb."""
+        rows = self._conn.execute(
+            f"""
+            select {_VERSION_COLUMNS_OF_V}
+            from provision_version v
+            join provision p on p.id = v.provision_id
+            where v.valid_from <= %(as_of)s and (v.valid_to is null or v.valid_to > %(as_of)s)
+              and (%(act)s::text is null or p.act_id = %(act)s)
+              and unaccent(ro_fold(lower(v.text))) ~ '\\mse (inteleg|intelege|considera)\\M'
+            order by p.act_id, v.provision_id
+            """,
+            {"as_of": as_of, "act": act},
+        ).fetchall()
+        return [_version(row) for row in rows]
 
     def references_around(self, provision_id: str) -> list[Reference]:
         """References whose target is the provision, a unit around it or a unit inside it."""

@@ -4,7 +4,7 @@ import pytest
 
 from coliziune.contracts import ProvisionVersion
 from coliziune.tools.errors import ProvisionNotFound
-from coliziune.tools.lookup import get_provision
+from coliziune.tools.lookup import get_article, get_history, get_provision, list_acts
 from tests.tools.examples import BASE, TODAY, fixture_store, small_store
 
 
@@ -101,3 +101,72 @@ def test_missing_provision(provision_id: str, as_of: date, message: str):
 def test_bad_arguments(provision_id: str, max_chars: int):
     with pytest.raises(ValueError):
         get_provision(fixture_store(), provision_id, as_of=TODAY, max_chars=max_chars)
+
+
+def test_get_article_expands_every_unit():
+    article = get_article(fixture_store(), "cp", "60", as_of=TODAY)
+
+    assert article.version == "md/cp/art-60@2009-04-14"
+    assert [child.id for child in article.children] == [f"md/cp/art-60/alin-{n}" for n in range(1, 9)]
+    letters = article.children[0].children
+    assert [letter.id for letter in letters] == [f"md/cp/art-60/alin-1/lit-{x}" for x in "abcde"]
+    assert letters[2].text == "c) 15 ani de la săvîrșirea unei infracțiuni grave;"
+    assert letters[2].heading == "Prescripția tragerii la răspundere penală"
+
+
+def test_get_article_cuts_each_unit():
+    article = get_article(fixture_store(), "cp", "60", as_of=TODAY, max_chars=30)
+
+    assert article.truncated
+    assert all(len(child.text) <= 30 for child in article.children)
+
+
+@pytest.mark.parametrize(
+    ("act", "article", "error"),
+    [
+        pytest.param("cp", "999", ProvisionNotFound, id="unknown-article"),
+        pytest.param("not an act", "60", ValueError, id="bad-act"),
+        pytest.param("cp", "a ș", ValueError, id="bad-number"),
+    ],
+)
+def test_get_article_errors(act: str, article: str, error: type[Exception]):
+    with pytest.raises(error):
+        get_article(fixture_store(), act, article, as_of=TODAY)
+
+
+def test_get_history_lists_every_version_oldest_first():
+    pid = "md/cp/art-326/alin-1"
+    old = ProvisionVersion(
+        provision_id=pid, valid_from=BASE, valid_to=date(2012, 1, 1), text="(1) vechi", content_hash="a"
+    )
+    new = ProvisionVersion(
+        provision_id=pid,
+        valid_from=date(2012, 1, 1),
+        text="(1) nou",
+        amended_by="lege-2011-245",
+        content_hash="b",
+    )
+
+    history = get_history(small_store(old, new), pid, max_chars=5)
+
+    assert [(e.version, e.amended_by, e.text, e.truncated) for e in history] == [
+        (f"{pid}@2009-04-14", None, "(1) v", True),
+        (f"{pid}@2012-01-01", "lege-2011-245", "(1) n", True),
+    ]
+
+
+def test_get_history_of_an_unknown_provision():
+    with pytest.raises(ProvisionNotFound):
+        get_history(fixture_store(), "md/cp/art-999")
+
+
+def test_list_acts_is_the_corpus_map():
+    [act] = list_acts(fixture_store())
+
+    assert (act.id, act.kind, act.title, act.provisions) == (
+        "cp",
+        "code",
+        "Codul penal al Republicii Moldova",
+        43,
+    )
+    assert list_acts(fixture_store(), kind="law") == []

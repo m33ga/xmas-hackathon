@@ -41,6 +41,9 @@ STOP_WORDS = frozenset(
 )
 """Common words left out of queries, in folded form."""
 
+DEFINITION_HINT_RE = re.compile(r"\bse (?:inteleg|intelege|considera)\b")
+"""In folded text: the verbs Moldovan codes define terms with ("Prin X se înțelege", "X se consideră")."""
+
 
 def fold(word: str) -> str:
     """Lower case, â written as î (like `ro_fold`), then diacritics removed (like `unaccent`).
