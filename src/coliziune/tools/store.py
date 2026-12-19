@@ -1,0 +1,135 @@
+"""In-memory copy of the corpus tables (contract 2), for the fake tool server and for tests.
+
+`load_sql_fixture` reads a SQL fixture such as `tests/fixtures/corpus/cp-sample.sql` without Postgres:
+its inserts run in an in-memory SQLite database, and the rows are copied into Python objects.
+"""
+
+import sqlite3
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+
+from coliziune.contracts import ProvisionVersion
+
+FIXTURE_CORPUS = Path("tests/fixtures/corpus/cp-sample.sql")
+"""The WS1 corpus fixture, relative to the repository root."""
+
+_TABLES = """
+create table source_document (sha256, source, url, retrieved_at, media_type, path);
+create table act (id, kind, number, adopted_on, published_on, in_force_on, gazette_ref, title, source_sha256);
+create table provision (id, act_id, parent_id, ordinal, heading);
+create table provision_version (provision_id, valid_from, valid_to, text, amended_by, content_hash);
+create table reference (from_provision, from_valid_from, to_provision, citation);
+"""
+"""The corpus tables of contract 2 without types or keys: SQLite only has to hold the fixture rows."""
+
+
+@dataclass(frozen=True, slots=True)
+class Act:
+    """One row of `act`, the columns the tools need."""
+
+    id: str
+    kind: str
+    title: str
+    in_force_on: date | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Provision:
+    """One row of `provision`: a place in a law, without its text."""
+
+    id: str
+    act_id: str
+    parent_id: str | None
+    ordinal: int
+    heading: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Reference:
+    """One row of `reference`: a provision version that cites another provision."""
+
+    from_provision: str
+    from_valid_from: date
+    to_provision: str
+    citation: str
+
+
+@dataclass
+class MemoryStore:
+    """The corpus held in memory. Versions of each provision are kept oldest first."""
+
+    acts: dict[str, Act]
+    provisions: dict[str, Provision]
+    versions: dict[str, list[ProvisionVersion]]
+    references: list[Reference]
+
+    def version_at(self, provision_id: str, as_of: date) -> ProvisionVersion | None:
+        """The version in force on `as_of`, or None when the provision did not exist then.
+
+        A version is in force from `valid_from` up to the day before `valid_to`; `valid_to` is the day
+        the next version starts, and None while the version is in force.
+        """
+        for version in reversed(self.versions.get(provision_id, [])):
+            if version.valid_from > as_of:
+                continue
+            if version.valid_to is None or as_of < version.valid_to:
+                return version
+            return None
+        return None
+
+    def children(self, provision_id: str) -> list[Provision]:
+        """The units directly inside a provision, in the order of the law."""
+        inside = [p for p in self.provisions.values() if p.parent_id == provision_id]
+        return sorted(inside, key=lambda p: p.ordinal)
+
+
+def load_sql_fixture(path: Path = FIXTURE_CORPUS) -> MemoryStore:
+    """Load a corpus SQL fixture (inserts into the contract 2 tables) into a `MemoryStore`."""
+    db = sqlite3.connect(":memory:")
+    try:
+        db.executescript(_TABLES)
+        db.executescript(path.read_text(encoding="utf-8"))
+        return _store_from(db)
+    finally:
+        db.close()
+
+
+def _store_from(db: sqlite3.Connection) -> MemoryStore:
+    acts = {
+        row[0]: Act(id=row[0], kind=row[1], title=row[2], in_force_on=_date(row[3]))
+        for row in db.execute("select id, kind, title, in_force_on from act")
+    }
+    provisions = {
+        row[0]: Provision(id=row[0], act_id=row[1], parent_id=row[2], ordinal=row[3], heading=row[4])
+        for row in db.execute("select id, act_id, parent_id, ordinal, heading from provision")
+    }
+    versions: dict[str, list[ProvisionVersion]] = {}
+    rows = db.execute(
+        "select provision_id, valid_from, valid_to, text, amended_by, content_hash "
+        "from provision_version order by provision_id, valid_from"
+    )
+    for provision_id, valid_from, valid_to, text, amended_by, content_hash in rows:
+        version = ProvisionVersion(
+            provision_id=provision_id,
+            valid_from=valid_from,
+            valid_to=valid_to,
+            text=text,
+            amended_by=amended_by,
+            content_hash=content_hash,
+        )
+        versions.setdefault(provision_id, []).append(version)
+    references = [
+        Reference(
+            from_provision=row[0],
+            from_valid_from=date.fromisoformat(row[1]),
+            to_provision=row[2],
+            citation=row[3],
+        )
+        for row in db.execute("select from_provision, from_valid_from, to_provision, citation from reference")
+    ]
+    return MemoryStore(acts=acts, provisions=provisions, versions=versions, references=references)
+
+
+def _date(value: str | None) -> date | None:
+    return date.fromisoformat(value) if value is not None else None
