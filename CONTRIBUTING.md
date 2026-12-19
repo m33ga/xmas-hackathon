@@ -52,3 +52,13 @@ pre-commit install --hook-type pre-commit --hook-type commit-msg
 ```
 
 **Never** commit `.env` files, API keys or credentials.
+
+## Working with AI Factory
+
+The repository is set up with [AI Factory](https://github.com/lee-to/ai-factory) for Claude Code. Skills live in `.claude/skills/`, project context in `.ai-factory/`. A typical loop for an issue:
+
+1. `/aif-plan <issue title>` builds a step-by-step plan from the issue, the architecture and the rules.
+2. `/aif-implement` carries it out with commits at checkpoints.
+3. `/aif-verify` checks completeness, then open the pull request as usual.
+
+Read `docs/contracts.md` before any change that crosses another workstream's boundary. Update `.ai-factory/ROADMAP.md` with `/aif-roadmap` when a milestone is done. To refresh the skills, run `npx ai-factory update`.

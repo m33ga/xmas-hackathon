@@ -5,3 +5,17 @@
 Thumbs.db
 .idea/
 .vscode/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Data and runs
+data/
+bench/runs/
+
+# AI Factory local state
+.ai-factory/skill-migrations/
