@@ -1,0 +1,86 @@
+"""The MCP tool server (contract 5) over a corpus `Store`.
+
+`build_server` registers the tools on an MCP server; `fake_server` serves the WS1 corpus fixture from
+memory, for tests and demos without Postgres. Start one with `coliziune tools serve`.
+"""
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import date
+from pathlib import Path
+
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from pydantic import ValidationError
+
+from coliziune.contracts import DEFAULT_MAX_CHARS, CitingHit, ProvisionView, SearchHit
+from coliziune.tools import citing, lookup, search
+from coliziune.tools.errors import ProvisionNotFound
+from coliziune.tools.store import FIXTURE_CORPUS_PATH, Store, load_sql_fixture
+
+SERVER_NAME = "coliziune-tools"
+INSTRUCTIONS = (
+    "Tools over the laws of the Republic of Moldova in force on a date. Provision ids look like "
+    "md/cp/art-326/alin-1 (Criminal Code art. 326 alin. (1)). Every result carries version ids "
+    "({provision_id}@{valid_from}); cite those. Dates are ISO (YYYY-MM-DD); as_of defaults to today."
+)
+
+
+def build_server(store: Store, name: str = SERVER_NAME) -> MCPServer:
+    """An MCP server with the tools of contract 5 that read `store`."""
+    server = MCPServer(name, instructions=INSTRUCTIONS)
+
+    @server.tool()
+    def get_provision(
+        id: str, as_of: date | None = None, max_chars: int = DEFAULT_MAX_CHARS
+    ) -> ProvisionView:
+        """The text of one provision in force on `as_of`, with the ids of the units inside it."""
+        with _tool_errors():
+            return lookup.get_provision(store, id, as_of, max_chars)
+
+    @server.tool()
+    def who_cites(id: str, as_of: date | None = None, limit: int = citing.DEFAULT_LIMIT) -> list[CitingHit]:
+        """Provisions in force on `as_of` that cite this provision, the article around it or a unit inside
+        it, with the citation as written and the text around it."""
+        with _tool_errors():
+            return citing.who_cites(store, id, as_of, limit)
+
+    @server.tool()
+    def search_text(
+        query: str, act: str | None = None, as_of: date | None = None, limit: int = search.DEFAULT_LIMIT
+    ) -> list[SearchHit]:
+        """Full-text search over the provisions in force on `as_of`, best first. Diacritics are optional.
+        `act` limits the search to one act, for example cp (Criminal Code)."""
+        with _tool_errors():
+            return search.search_text(store, query, act, as_of, limit)
+
+    @server.tool()
+    def search_semantic(
+        query: str, act: str | None = None, as_of: date | None = None, limit: int = search.DEFAULT_LIMIT
+    ) -> list[SearchHit]:
+        """Search by meaning over the provisions in force on `as_of`, most similar first: finds provisions
+        that say the same thing in other words. `act` limits the search to one act, for example cp."""
+        with _tool_errors():
+            return search.search_semantic(store, query, act, as_of, limit)
+
+    return server
+
+
+def fake_server(corpus: Path = FIXTURE_CORPUS_PATH) -> MCPServer:
+    """The tool server over a corpus SQL fixture held in memory."""
+    return build_server(load_sql_fixture(corpus), name=f"{SERVER_NAME}-fake")
+
+
+@contextmanager
+def _tool_errors() -> Iterator[None]:
+    """Turn the errors a caller can fix into tool errors, so the model reads their message.
+
+    A `ValidationError` is a `ValueError` too, but here it means the server built a result that breaks a
+    contract, from bad corpus data: that is a crash, logged with its traceback, not the caller's mistake.
+    """
+    try:
+        yield
+    except ValidationError:
+        raise
+    except (ProvisionNotFound, ValueError) as error:
+        raise ToolError(str(error)) from error

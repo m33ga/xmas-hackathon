@@ -521,3 +521,39 @@ def corpus_rebuild(
     typer.echo(json.dumps(run.stats, ensure_ascii=False, indent=2))
     if stats.problems:
         raise typer.Exit(1)
+
+
+tools_app = typer.Typer(help="MCP tools over the corpus (contract 5).", no_args_is_help=True)
+app.add_typer(tools_app, name="tools")
+
+
+@tools_app.command("serve")
+def tools_serve(
+    http: Annotated[
+        int | None, typer.Option(help="Serve streamable HTTP on this port (path /mcp); stdio when omitted")
+    ] = None,
+    fake: Annotated[
+        bool, typer.Option("--fake", help="Serve a corpus SQL fixture from memory, without Postgres")
+    ] = False,
+    corpus: Annotated[
+        Path | None,
+        typer.Option(help="Corpus SQL fixture for --fake (default: tests/fixtures/corpus/cp-sample.sql)"),
+    ] = None,
+) -> None:
+    """Serve the MCP tools over stdio, or over streamable HTTP with --http."""
+    from coliziune.tools.server import fake_server
+    from coliziune.tools.store import FIXTURE_CORPUS_PATH
+
+    if not fake:
+        typer.echo("error: the tools over Postgres are not built yet; use --fake", err=True)
+        raise typer.Exit(1)
+    path = corpus or FIXTURE_CORPUS_PATH
+    if not path.is_file():
+        typer.echo(f"error: no corpus fixture at {path}", err=True)
+        raise typer.Exit(1)
+    server = fake_server(path)
+    if http is None:
+        server.run("stdio")  # stdout carries the protocol: print nothing else there
+        return
+    typer.echo(f"tools on http://127.0.0.1:{http}/mcp", err=True)
+    server.run("streamable-http", host="127.0.0.1", port=http)

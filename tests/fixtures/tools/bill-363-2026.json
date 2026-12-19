@@ -1,0 +1,439 @@
+{
+  "change_set": "bill-363-2026",
+  "revision": 1,
+  "corpus": "tests/fixtures/corpus/cp-sample.sql",
+  "calls": [
+    {
+      "tool": "get_provision",
+      "arguments": {
+        "id": "md/cp/art-190-1",
+        "as_of": "2026-12-19"
+      },
+      "error": "Error executing tool get_provision: no provision md/cp/art-190-1 in the corpus"
+    },
+    {
+      "tool": "get_provision",
+      "arguments": {
+        "id": "md/cp/art-284/alin-2-1",
+        "as_of": "2026-12-19"
+      },
+      "error": "Error executing tool get_provision: no provision md/cp/art-284/alin-2-1 in the corpus"
+    },
+    {
+      "tool": "get_provision",
+      "arguments": {
+        "id": "md/cp/art-284",
+        "as_of": "2026-12-19"
+      },
+      "error": "Error executing tool get_provision: no provision md/cp/art-284 in the corpus"
+    },
+    {
+      "tool": "get_provision",
+      "arguments": {
+        "id": "md/cp/art-284/alin-3",
+        "as_of": "2026-12-19"
+      },
+      "error": "Error executing tool get_provision: no provision md/cp/art-284/alin-3 in the corpus"
+    },
+    {
+      "tool": "get_provision",
+      "arguments": {
+        "id": "md/cp/art-284/alin-4",
+        "as_of": "2026-12-19"
+      },
+      "error": "Error executing tool get_provision: no provision md/cp/art-284/alin-4 in the corpus"
+    },
+    {
+      "tool": "who_cites",
+      "arguments": {
+        "id": "md/cp/art-190-1",
+        "as_of": "2026-12-19"
+      },
+      "error": "Error executing tool who_cites: no provision md/cp/art-190-1 in the corpus"
+    },
+    {
+      "tool": "who_cites",
+      "arguments": {
+        "id": "md/cp/art-284/alin-2-1",
+        "as_of": "2026-12-19"
+      },
+      "error": "Error executing tool who_cites: no provision md/cp/art-284/alin-2-1 in the corpus"
+    },
+    {
+      "tool": "who_cites",
+      "arguments": {
+        "id": "md/cp/art-284/alin-3",
+        "as_of": "2026-12-19"
+      },
+      "error": "Error executing tool who_cites: no provision md/cp/art-284/alin-3 in the corpus"
+    },
+    {
+      "tool": "who_cites",
+      "arguments": {
+        "id": "md/cp/art-284/alin-4",
+        "as_of": "2026-12-19"
+      },
+      "error": "Error executing tool who_cites: no provision md/cp/art-284/alin-4 in the corpus"
+    },
+    {
+      "tool": "search_text",
+      "arguments": {
+        "query": "art. 190^1 Codul penal Articolul 190¹. Sustragerea bunurilor prin comunicații electronice\n(1) Sustragerea bunurilor altei persoane săvârșită prin comunicații electronice, adică colectarea, păstrarea, prelucrarea și utilizarea ilegală a datelor cu caracter personal, a informațiilor care conțin secret bancar, inclusiv a informațiilor individuale de cont, a datelor de identificare ale instrumentului de plată, ale cardului de plată, a codului de autorizare, în scopul însușirii bunurilor altor persoane sau al dobândirii dreptului asupra bunurilor prin abuz de încredere, inducere sau menținere în er",
+        "as_of": "2026-12-19",
+        "limit": 5
+      },
+      "result": [
+        {
+          "id": "md/cp/art-60",
+          "version": "md/cp/art-60@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "Articolul 60. Prescripția tragerii la răspundere penală\n(1) Persoana se liberează de răspundere penală dacă din ziua săvîrșirii i...",
+          "score": 8.975
+        },
+        {
+          "id": "md/cp/art-326",
+          "version": "md/cp/art-326@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "Articolul 326. Traficul de influență\n(1) Primirea sau extorcarea de bani, titluri de valoare, alte bunuri sau avantaje patrimonia...",
+          "score": 8.9444
+        },
+        {
+          "id": "md/cp/art-326/alin-1",
+          "version": "md/cp/art-326/alin-1@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "(1) Primirea sau extorcarea de bani, titluri de valoare, alte bunuri sau avantaje patrimoniale, acceptarea de servicii, bunuri sau avantaje, personal sau prin mijlocitor, pentru sin...",
+          "score": 7.9167
+        },
+        {
+          "id": "md/cp/art-16",
+          "version": "md/cp/art-16@2009-04-14",
+          "heading": "Clasificarea infracțiunilor",
+          "snippet": "Articolul 16. Clasificarea infracțiunilor\n(1) În funcție de caracterul și gradul prejudiciabil, infracțiunile prevăzute de prezen...",
+          "score": 6.9286
+        },
+        {
+          "id": "md/cp/art-60/alin-5",
+          "version": "md/cp/art-60/alin-5@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "(5) Curgerea prescripției se suspendă dacă persoana care a săvîrșit infracțiunea se sustrage de la urmărirea penală sau de la judecată. În aceste cazuri, curgerea prescrip...",
+          "score": 5.9167
+        }
+      ]
+    },
+    {
+      "tool": "search_semantic",
+      "arguments": {
+        "query": "art. 190^1 Codul penal Articolul 190¹. Sustragerea bunurilor prin comunicații electronice\n(1) Sustragerea bunurilor altei persoane săvârșită prin comunicații electronice, adică colectarea, păstrarea, prelucrarea și utilizarea ilegală a datelor cu caracter personal, a informațiilor care conțin secret bancar, inclusiv a informațiilor individuale de cont, a datelor de identificare ale instrumentului de plată, ale cardului de plată, a codului de autorizare, în scopul însușirii bunurilor altor persoane sau al dobândirii dreptului asupra bunurilor prin abuz de încredere, inducere sau menținere în er",
+        "as_of": "2026-12-19",
+        "limit": 5
+      },
+      "result": [
+        {
+          "id": "md/cp/art-326/alin-1",
+          "version": "md/cp/art-326/alin-1@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "(1) Primirea sau extorcarea de bani, titluri de valoare, alte bunuri sau avantaje patrimoniale, acceptarea de servicii, bunuri sau avantaje, personal sau prin mijlocitor, pentru sine sau pentru o altă persoană, săvîrșite intenționat de cătr...",
+          "score": 0.5606
+        },
+        {
+          "id": "md/cp/art-326",
+          "version": "md/cp/art-326@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "Articolul 326. Traficul de influență\n(1) Primirea sau extorcarea de bani, titluri de valoare, alte bunuri sau avantaje patrimoniale, acceptarea de servicii, bunuri sau avantaje, personal sau prin mijlocitor, pentru sine sau pentru o altă pe...",
+          "score": 0.5429
+        },
+        {
+          "id": "md/cp/art-97",
+          "version": "md/cp/art-97@2009-04-14",
+          "heading": "Prescripția executării sentinței de condamnare",
+          "snippet": "Articolul 97. Prescripția executării sentinței de condamnare\n(1) Sentința de condamnare nu se pune în executare dacă acest lucru nu a fost făcut în următoarele termene, calculate din ziua în care aceasta a rămas definitivă:\na) 2 ani, în caz...",
+          "score": 0.5088
+        },
+        {
+          "id": "md/cp/art-95",
+          "version": "md/cp/art-95@2009-04-14",
+          "heading": "Liberarea de la executarea pedepsei a persoanelor grav bolnave",
+          "snippet": "Articolul 95. Liberarea de la executarea pedepsei a persoanelor grav bolnave\n(1) Persoana care, în timpul executării pedepsei, s-a îmbolnăvit de o boală psihică, ce o lipsește de posibilitatea de a-și da seama de acțiunile sale sau de a le ...",
+          "score": 0.4938
+        },
+        {
+          "id": "md/cp/art-60",
+          "version": "md/cp/art-60@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "Articolul 60. Prescripția tragerii la răspundere penală\n(1) Persoana se liberează de răspundere penală dacă din ziua săvîrșirii infracțiunii au expirat următoarele termene:\na) 2 ani de la săvîrșirea unei infracțiuni ușoare;\nb) 5 ani de la s...",
+          "score": 0.493
+        }
+      ]
+    },
+    {
+      "tool": "search_text",
+      "arguments": {
+        "query": "art. 284 alin. (2^1) Codul penal (2¹) Crearea, conducerea unei organizații criminale sau grup criminal organizat privind sustragerea bunurilor prin comunicații electronice,\nse pedepsesc cu închisoare de la 10 la 20 de ani.",
+        "as_of": "2026-12-19",
+        "limit": 5
+      },
+      "result": [
+        {
+          "id": "md/cp/art-326",
+          "version": "md/cp/art-326@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "Articolul 326. Traficul de influență\n(1) Primirea sau extorcarea de bani, titluri de valoare, alte bunuri sau avantaje patrimoniale, acceptarea de servicii, bunuri sau avantaje, personal sau prin mijlocitor, pentru sine sau p...",
+          "score": 7.9474
+        },
+        {
+          "id": "md/cp/art-326/alin-3",
+          "version": "md/cp/art-326/alin-3@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "(3) Acțiunile prevăzute la alin.(1) sau (2), săvîrșite:\na) cu primirea de bunuri sau avantaje în proporții deosebit de mari;\nb) în interesul unui grup criminal organizat sau al unei organizații crimin...",
+          "score": 7.9
+        },
+        {
+          "id": "md/cp/art-60",
+          "version": "md/cp/art-60@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "Articolul 60. Prescripția tragerii la răspundere penală\n(1) Persoana se liberează de răspundere penală dacă din ziua săvîrșirii infracțiunii au expirat următoarele termene:\na)...",
+          "score": 5.95
+        },
+        {
+          "id": "md/cp/art-16",
+          "version": "md/cp/art-16@2009-04-14",
+          "heading": "Clasificarea infracțiunilor",
+          "snippet": "... Clasificarea infracțiunilor\n(1) În funcție de caracterul și gradul prejudiciabil, infracțiunile prevăzute de prezentul cod sînt clasificate în următoarele categorii: ușoare, mai puțin grave, grave, deosebit de grave și excepțional de grave.\n(...",
+          "score": 4.9333
+        },
+        {
+          "id": "md/cp/art-326/alin-1",
+          "version": "md/cp/art-326/alin-1@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "(1) Primirea sau extorcarea de bani, titluri de valoare, alte bunuri sau avantaje patrimoniale, acceptarea de servicii, bunuri sau avantaje, personal sau prin mijlocitor, pentru sine sau p...",
+          "score": 4.8333
+        }
+      ]
+    },
+    {
+      "tool": "search_semantic",
+      "arguments": {
+        "query": "art. 284 alin. (2^1) Codul penal (2¹) Crearea, conducerea unei organizații criminale sau grup criminal organizat privind sustragerea bunurilor prin comunicații electronice,\nse pedepsesc cu închisoare de la 10 la 20 de ani.",
+        "as_of": "2026-12-19",
+        "limit": 5
+      },
+      "result": [
+        {
+          "id": "md/cp/art-326/alin-3",
+          "version": "md/cp/art-326/alin-3@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "(3) Acțiunile prevăzute la alin.(1) sau (2), săvîrșite:\na) cu primirea de bunuri sau avantaje în proporții deosebit de mari;\nb) în interesul unui grup criminal organizat sau al unei organizații criminale,\nse pedepsesc cu închisoare de la 3 ...",
+          "score": 0.6004
+        },
+        {
+          "id": "md/cp/art-326/alin-3/lit-b",
+          "version": "md/cp/art-326/alin-3/lit-b@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "b) în interesul unui grup criminal organizat sau al unei organizații criminale,",
+          "score": 0.5294
+        },
+        {
+          "id": "md/cp/art-326",
+          "version": "md/cp/art-326@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "Articolul 326. Traficul de influență\n(1) Primirea sau extorcarea de bani, titluri de valoare, alte bunuri sau avantaje patrimoniale, acceptarea de servicii, bunuri sau avantaje, personal sau prin mijlocitor, pentru sine sau pentru o altă pe...",
+          "score": 0.5172
+        },
+        {
+          "id": "md/cp/art-326/alin-1",
+          "version": "md/cp/art-326/alin-1@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "(1) Primirea sau extorcarea de bani, titluri de valoare, alte bunuri sau avantaje patrimoniale, acceptarea de servicii, bunuri sau avantaje, personal sau prin mijlocitor, pentru sine sau pentru o altă persoană, săvîrșite intenționat de cătr...",
+          "score": 0.415
+        },
+        {
+          "id": "md/cp/art-326/alin-2",
+          "version": "md/cp/art-326/alin-2@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "(2) Aceleași acțiuni urmate de influența promisă sau de obținerea rezultatului urmărit, săvîrșite:\nb) de două sau mai multe persoane;\nc) cu primirea de bunuri sau avantaje în proporții mari,\nse pedepsesc cu amendă în mărime de la 1.000 la 3...",
+          "score": 0.405
+        }
+      ]
+    },
+    {
+      "tool": "search_text",
+      "arguments": {
+        "query": "art. 284 alin. (3) Codul penal (3) Aderarea și participarea la una dintre organizațiile criminale sau grupurile criminale organizate prevăzute de alin.(1), (2) și/sau (2¹),\nse pedepsesc cu închisoare de la 7 la 15 ani.",
+        "as_of": "2026-12-19",
+        "limit": 5
+      },
+      "result": [
+        {
+          "id": "md/cp/art-326",
+          "version": "md/cp/art-326@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "...linească acțiuni ce intră în obligațiile lui de serviciu, indiferent dacă asemenea acțiuni au fost sau nu săvîrșite,\nse pedepsesc cu amendă în mărime de la 500 la 1.500 unități convenționale sau cu închisoare de pînă la 3 ani.\n(2) Aceleași acțiuni u...",
+          "score": 6.9333
+        },
+        {
+          "id": "md/cp/art-326/alin-3",
+          "version": "md/cp/art-326/alin-3@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "(3) Acțiunile prevăzute la alin.(1) sau (2), săvîrșite:\na) cu primirea de bunuri sau avantaje în proporții deosebit de mari;\nb) în interesul un...",
+          "score": 6.8889
+        },
+        {
+          "id": "md/cp/art-60",
+          "version": "md/cp/art-60@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "Articolul 60. Prescripția tragerii la răspundere penală\n(1) Persoana se liberează de răspundere penală dacă din ziua săvîrșirii infracțiunii au expirat următoarele termene:\na)...",
+          "score": 5.9524
+        },
+        {
+          "id": "md/cp/art-16",
+          "version": "md/cp/art-16@2009-04-14",
+          "heading": "Clasificarea infracțiunilor",
+          "snippet": "Articolul 16. Clasificarea infracțiunilor\n(1) În funcție de caracterul și gradul prejudiciabil, infracțiunile prevăzute de prezentul cod sînt clasificate în următoarele categorii: ușoare, mai puțin grave, grave, deosebit de grave și excepț...",
+          "score": 5.9375
+        },
+        {
+          "id": "md/cp/art-60/alin-4",
+          "version": "md/cp/art-60/alin-4@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "(4) Prescripția se va întrerupe dacă, pînă la expirarea termenelor prevăzute la alin.(1), persoana va săvîrși o infracțiune pentru care, conform prezentului cod, poate fi aplicată pedeapsa cu înch...",
+          "score": 5.8333
+        }
+      ]
+    },
+    {
+      "tool": "search_semantic",
+      "arguments": {
+        "query": "art. 284 alin. (3) Codul penal (3) Aderarea și participarea la una dintre organizațiile criminale sau grupurile criminale organizate prevăzute de alin.(1), (2) și/sau (2¹),\nse pedepsesc cu închisoare de la 7 la 15 ani.",
+        "as_of": "2026-12-19",
+        "limit": 5
+      },
+      "result": [
+        {
+          "id": "md/cp/art-326/alin-3",
+          "version": "md/cp/art-326/alin-3@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "(3) Acțiunile prevăzute la alin.(1) sau (2), săvîrșite:\na) cu primirea de bunuri sau avantaje în proporții deosebit de mari;\nb) în interesul unui grup criminal organizat sau al unei organizații criminale,\nse pedepsesc cu închisoare de la 3 ...",
+          "score": 0.642
+        },
+        {
+          "id": "md/cp/art-326",
+          "version": "md/cp/art-326@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "Articolul 326. Traficul de influență\n(1) Primirea sau extorcarea de bani, titluri de valoare, alte bunuri sau avantaje patrimoniale, acceptarea de servicii, bunuri sau avantaje, personal sau prin mijlocitor, pentru sine sau pentru o altă pe...",
+          "score": 0.5748
+        },
+        {
+          "id": "md/cp/art-326/alin-1",
+          "version": "md/cp/art-326/alin-1@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "(1) Primirea sau extorcarea de bani, titluri de valoare, alte bunuri sau avantaje patrimoniale, acceptarea de servicii, bunuri sau avantaje, personal sau prin mijlocitor, pentru sine sau pentru o altă persoană, săvîrșite intenționat de cătr...",
+          "score": 0.4693
+        },
+        {
+          "id": "md/cp/art-326/alin-3/lit-b",
+          "version": "md/cp/art-326/alin-3/lit-b@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "b) în interesul unui grup criminal organizat sau al unei organizații criminale,",
+          "score": 0.4621
+        },
+        {
+          "id": "md/cp/art-326/alin-2",
+          "version": "md/cp/art-326/alin-2@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "(2) Aceleași acțiuni urmate de influența promisă sau de obținerea rezultatului urmărit, săvîrșite:\nb) de două sau mai multe persoane;\nc) cu primirea de bunuri sau avantaje în proporții mari,\nse pedepsesc cu amendă în mărime de la 1.000 la 3...",
+          "score": 0.4466
+        }
+      ]
+    },
+    {
+      "tool": "search_text",
+      "arguments": {
+        "query": "art. 284 alin. (4) Codul penal (4) Este scutită de răspundere penală persoana, cu excepția organizatorului sau conducătorului organizațiilor criminale sau grupurilor criminale organizate pentru săvârșirea infracțiunii prevăzute la alin. (1), (2) și/sau (2¹) ale prezentului articol, dacă aceasta, până la comunicarea bănuielii de săvârșire a acestei infracțiuni, a informat de bunăvoie despre crearea organizațiilor criminale sau grupurilor criminale organizate sau despre participarea la ea și a contribuit activ la demascarea acesteia.",
+        "as_of": "2026-12-19",
+        "limit": 5
+      },
+      "result": [
+        {
+          "id": "md/cp/art-60",
+          "version": "md/cp/art-60@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "Articolul 60. Prescripția tragerii la răspundere penală\n(1) Persoana se liberează de răspundere penală dacă din ziua săvîrșirii i...",
+          "score": 13.9865
+        },
+        {
+          "id": "md/cp/art-97",
+          "version": "md/cp/art-97@2009-04-14",
+          "heading": "Prescripția executării sentinței de condamnare",
+          "snippet": "Articolul 97. Prescripția executării sentinței de condamnare\n(1) Sentința de condamnare nu se pune în executare dacă acest lucru ...",
+          "score": 12.9655
+        },
+        {
+          "id": "md/cp/art-60/alin-4",
+          "version": "md/cp/art-60/alin-4@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "(4) Prescripția se va întrerupe dacă, pînă la expirarea termenelor prevăzute la alin.(1), persoana va săvîrși o infracțiune pentru care, conform prezentului...",
+          "score": 11.9286
+        },
+        {
+          "id": "md/cp/art-16",
+          "version": "md/cp/art-16@2009-04-14",
+          "heading": "Clasificarea infracțiunilor",
+          "snippet": "Articolul 16. Clasificarea infracțiunilor\n(1) În funcție de caracterul și gradul prejudiciabil, infracțiunile prevăzute de prezen...",
+          "score": 9.963
+        },
+        {
+          "id": "md/cp/art-326",
+          "version": "md/cp/art-326@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "Articolul 326. Traficul de influență\n(1) Primirea sau extorcarea de bani, titluri de valoare, alte bunuri sau avantaje patrimonia...",
+          "score": 8.9375
+        }
+      ]
+    },
+    {
+      "tool": "search_semantic",
+      "arguments": {
+        "query": "art. 284 alin. (4) Codul penal (4) Este scutită de răspundere penală persoana, cu excepția organizatorului sau conducătorului organizațiilor criminale sau grupurilor criminale organizate pentru săvârșirea infracțiunii prevăzute la alin. (1), (2) și/sau (2¹) ale prezentului articol, dacă aceasta, până la comunicarea bănuielii de săvârșire a acestei infracțiuni, a informat de bunăvoie despre crearea organizațiilor criminale sau grupurilor criminale organizate sau despre participarea la ea și a contribuit activ la demascarea acesteia.",
+        "as_of": "2026-12-19",
+        "limit": 5
+      },
+      "result": [
+        {
+          "id": "md/cp/art-326",
+          "version": "md/cp/art-326@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "Articolul 326. Traficul de influență\n(1) Primirea sau extorcarea de bani, titluri de valoare, alte bunuri sau avantaje patrimoniale, acceptarea de servicii, bunuri sau avantaje, personal sau prin mijlocitor, pentru sine sau pentru o altă pe...",
+          "score": 0.6046
+        },
+        {
+          "id": "md/cp/art-326/alin-3",
+          "version": "md/cp/art-326/alin-3@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "(3) Acțiunile prevăzute la alin.(1) sau (2), săvîrșite:\na) cu primirea de bunuri sau avantaje în proporții deosebit de mari;\nb) în interesul unui grup criminal organizat sau al unei organizații criminale,\nse pedepsesc cu închisoare de la 3 ...",
+          "score": 0.5969
+        },
+        {
+          "id": "md/cp/art-60",
+          "version": "md/cp/art-60@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "Articolul 60. Prescripția tragerii la răspundere penală\n(1) Persoana se liberează de răspundere penală dacă din ziua săvîrșirii infracțiunii au expirat următoarele termene:\na) 2 ani de la săvîrșirea unei infracțiuni ușoare;\nb) 5 ani de la s...",
+          "score": 0.5663
+        },
+        {
+          "id": "md/cp/art-326/alin-1",
+          "version": "md/cp/art-326/alin-1@2009-04-14",
+          "heading": "Traficul de influență",
+          "snippet": "(1) Primirea sau extorcarea de bani, titluri de valoare, alte bunuri sau avantaje patrimoniale, acceptarea de servicii, bunuri sau avantaje, personal sau prin mijlocitor, pentru sine sau pentru o altă persoană, săvîrșite intenționat de cătr...",
+          "score": 0.5481
+        },
+        {
+          "id": "md/cp/art-60/alin-5",
+          "version": "md/cp/art-60/alin-5@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "(5) Curgerea prescripției se suspendă dacă persoana care a săvîrșit infracțiunea se sustrage de la urmărirea penală sau de la judecată. În aceste cazuri, curgerea prescripției se reia din momentul reținerii persoanei sau din momentul autode...",
+          "score": 0.5057
+        }
+      ]
+    }
+  ]
+}
