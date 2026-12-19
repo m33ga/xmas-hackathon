@@ -23,6 +23,20 @@ def test_art_326_penalty_cut_fixture():
     ("text", "months"),
     [
         pytest.param(
+            # art. 326 alin. (1) as printed in 2009 (MO 72-74/2009, WS1 corpus fixture): old spelling "pînă"
+            "(1) Primirea sau extorcarea de bani, titluri de valoare, alte bunuri sau avantaje patrimoniale, "
+            "acceptarea de servicii, bunuri sau avantaje, personal sau prin mijlocitor, pentru sine sau "
+            "pentru o altă persoană, săvîrșite intenționat de către o persoană care are influență sau care "
+            "susține că are influență asupra unui funcționar, în scopul de a-l face să îndeplinească ori "
+            "să nu îndeplinească acțiuni ce intră în obligațiile lui de serviciu, indiferent dacă asemenea "
+            "acțiuni "
+            "au fost sau nu săvîrșite,\n"
+            "se pedepsesc cu amendă în mărime de la 500 la 1.500 unități convenționale sau cu închisoare de "
+            "pînă la 3 ani.",
+            36,
+            id="2009-spelling-pina",
+        ),
+        pytest.param(
             # bill 363/2026, art. 190¹ alin. (1): the "privarea de dreptul" term must not count
             "se pedepsește cu amendă în mărime de la 850 la 1500 de unități\n"
             "convenționale sau cu închisoare de la 1 la 5 ani, în ambele cazuri cu privarea\n"

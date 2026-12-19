@@ -15,9 +15,10 @@ _SANCTION_RE = re.compile(r"\bse pedeps(?:ește|esc)\b")
 _LEGAL_PERSON = "persoana juridică"
 _PRISON_WORD_RE = re.compile(r"\bînchisoare\b")
 _DURATION_UNIT = r"(?:de )?(?:ani|an|luni|lună)"
+_UP_TO = r"p[âî]nă"  # "până", or the older spelling "pînă" used by the 2009 republication
 _PRISON_RE = re.compile(
     r"\bînchisoare (?:pe un termen )?"
-    rf"(?:de la \d+(?: {_DURATION_UNIT})? la|de până la) "
+    rf"(?:de la \d+(?: {_DURATION_UNIT})? la|de {_UP_TO} la) "
     r"(?P<number>\d+) (?:de )?(?P<unit>ani|an|luni|lună)\b"
 )
 _LIFE_RE = re.compile(r"\bdetențiune pe viață\b")
