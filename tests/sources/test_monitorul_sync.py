@@ -70,6 +70,8 @@ def conn():
     with connect() as connection:
         apply_migrations(connection)
         connection.commit()
+        for table in ("bill_act", "gazette_act"):
+            connection.execute(f"delete from {table} where issue_id in (1510, 3064, 9999)")
         connection.execute("delete from gazette_issue where id in (1510, 3064, 9999)")
         yield connection
         connection.rollback()

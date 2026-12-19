@@ -132,7 +132,9 @@ def store_replay(
     stats.laws_with_exceptions = [law.act_id for law in laws if law.in_force.exceptions]
     with conn.transaction():
         conn.execute(
-            "delete from amendment where op->>'target' like %s or op->>'act' = %s", (f"md/{act}/%", act)
+            "delete from amendment where amending_act in (select id from act where kind = 'law')"
+            " and (op->>'target' like %s or op->>'act' = %s)",
+            (f"md/{act}/%", act),
         )
         for law in laws:
             conn.execute(

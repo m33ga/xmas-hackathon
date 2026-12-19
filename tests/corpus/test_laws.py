@@ -1,5 +1,6 @@
 """Finding amending laws in issues: candidates, pages, and the lines of one law."""
 
+import json
 from datetime import date
 
 import pytest
@@ -90,3 +91,68 @@ def test_title_found_when_pdfium_joins_the_letters() -> None:
     assert title_pages([page], 4) == [0]
     assert title_pages(["4 HOTĂRÎRE\ncu privire la"], 4) == [0]
     assert title_pages(["4\nLEGEA nr. 100 se modifică"], 4) == []
+
+
+def _blank_pdf() -> bytes:
+    import io
+
+    import pypdfium2 as pdfium
+
+    document = pdfium.PdfDocument.new()
+    document.new_page(595, 842)
+    buffer = io.BytesIO()
+    document.save(buffer)
+    return buffer.getvalue()
+
+
+@pytest.mark.integration
+def test_a_law_not_found_is_recorded_once_and_skipped_after(tmp_path) -> None:
+    from coliziune.corpus.laws import extract_laws
+    from coliziune.db import apply_migrations, connect
+    from coliziune.sources.raw import RawStore
+
+    (tmp_path / "x.pdf").write_bytes(_blank_pdf())
+    reads: list[str] = []
+
+    class CountingStore(RawStore):
+        def read(self, relative: str) -> bytes:
+            reads.append(relative)
+            return super().read(relative)
+
+    store = CountingStore(tmp_path)
+    day = date(2099, 3, 6)
+    contents = [
+        {
+            "part": 1,
+            "issuer": "Parlamentul",
+            "number": 7,
+            "title": "Lege pentru modificarea Codului penal",
+            "act_number": "12",
+            "act_date": "2099-02-20",
+        }
+    ]
+    with connect() as conn:
+        apply_migrations(conn)
+        conn.commit()
+        conn.execute("select 1")  # outer transaction: everything below is rolled back
+        conn.execute(
+            "insert into source_document (sha256, source, url, retrieved_at, media_type, path)"
+            " values ('test-blank', 'test', 'test://blank', now(), 'application/pdf', 'x.pdf')"
+            " on conflict (sha256) do nothing"
+        )
+        conn.execute(
+            "insert into gazette_issue (id, number, published_on, parts, contents, list_hash, source_sha256,"
+            " checked_at) values (9099001, '1-2', %s, '{1}', %s::jsonb, 'h', 'test-blank', now())",
+            (day, json.dumps(contents)),
+        )
+        first = extract_laws(conn, store, day, day)
+        assert len(first.not_found) == 1 and "title not found" in first.not_found[0]
+        problem = conn.execute(
+            "select problem from gazette_act where issue_id = 9099001 and entry = 7"
+        ).fetchone()[0]
+        assert problem == "title not found in the issue's page text"
+
+        second = extract_laws(conn, store, day, day)
+        assert second.already == 1 and second.not_found == []
+        assert reads == ["x.pdf"]  # the second run did not open the PDF again
+        conn.rollback()
