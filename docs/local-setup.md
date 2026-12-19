@@ -81,23 +81,27 @@ docker compose up -d --wait     # Postgres 16 with pgvector on 127.0.0.1:5432
 uv run coliziune db migrate
 ```
 
-Rag and harness modes need the MCP tool server at `TOOLS_URL` (`.env`). Until the real one exists, run the sample server over a few Criminal Code provisions in its own terminal:
+Rag and harness modes need the MCP tool server at `TOOLS_URL` (`.env`). Until the tools read Postgres, serve the corpus fixture from memory in its own terminal:
 
 ```
-uv run python tests/harness/sample_tools.py --http 8765
+uv run coliziune tools serve --fake --http 8765
 ```
+
+`uv run python tests/harness/sample_tools.py --http 8765` is the smaller stand-in the harness tests use; unlike the fixture server it also has `run_checks`.
 
 ## 5. Run a review
 
 ```
-uv run coliziune reviews run --change-set tests/harness/change_set.json --model qwen3-4b-2507-q4 --mode bare
-uv run coliziune reviews run --change-set tests/harness/change_set.json --model qwen3-4b-2507-q4 --mode rag
-uv run coliziune reviews run --change-set tests/harness/change_set.json --model qwen3-4b-2507-q4 --mode harness
+uv run coliziune reviews run --change-set tests/fixtures/changesets/manual-cp-326-penalty-cut.json --model qwen3-4b-2507-q4 --mode bare
+uv run coliziune reviews run --change-set tests/fixtures/changesets/manual-cp-326-penalty-cut.json --model qwen3-4b-2507-q4 --mode rag
+uv run coliziune reviews run --change-set tests/fixtures/changesets/manual-cp-326-penalty-cut.json --model qwen3-4b-2507-q4 --mode harness
 ```
+
+With the sample server, review `tests/harness/change_set.json` instead: the change sets must name provisions the tool server knows.
 
 The result (contract 7) prints as JSON; `--out result.json` also writes it. `usage` holds tokens and seconds, `grounding` how many citations the run retrieved, cited, rejected and dropped. Use `--model qwen3-4b-2507-q4-structured` for the same model through prompted JSON actions instead of OpenAI tool calls.
 
-Measured on the reference PC (i7-9750H, GTX 1660 Ti 6 GB, 32 GB RAM, LM Studio 0.4.31, llama.cpp CUDA), with the sample tool server and `tests/harness/change_set.json`:
+Measured on the reference PC (i7-9750H, GTX 1660 Ti 6 GB, 32 GB RAM, LM Studio 0.4.31, llama.cpp CUDA), with the sample tool server and `tests/harness/change_set.json` (one high finding comes from its `run_checks`):
 
 | Tool calling | Mode | Findings (check + model) | Risk | Citations cited / rejected / dropped findings | Tool calls | Tokens in / out | Seconds |
 |---|---|---|---|---|---|---|---|
@@ -107,6 +111,15 @@ Measured on the reference PC (i7-9750H, GTX 1660 Ti 6 GB, 32 GB RAM, LM Studio 0
 | structured | bare | 0 + 2 | 66 | 3 / 0 / 1 | 0 | 833 / 870 | 23 |
 | structured | rag | 0 + 3 | 81 | 7 / 0 / 0 | 2 | 1542 / 1082 | 33 |
 | structured | harness | 1 + 2 | 81 | 4 / 0 / 0 | 9 | 16574 / 780 | 44 |
+
+With `coliziune tools serve --fake` and `tests/fixtures/changesets/manual-cp-326-penalty-cut.json` (no `run_checks`, so no check findings):
+
+| Tool calling | Mode | Findings | Risk | Citations cited / rejected / dropped findings | Tool calls | Tokens in / out | Seconds |
+|---|---|---|---|---|---|---|---|
+| structured | bare | 2 | 66 | 3 / 0 / 1 | 0 | 940 / 928 | 24 |
+| structured | rag | 4 | 81 | 7 / 0 / 0 | 2 | 1881 / 1293 | 43 |
+| structured | harness | 3 | 81 | 6 / 0 / 0 | 6 | 13276 / 1297 | 71 |
+| native | harness | 3 | 66 | 8 / 4 / 1 | 8 | 41007 / 7276 | 751 |
 
 One run each, so only a sign of what works, not a benchmark (docs/evaluation.md). In native harness mode this model, once its tool budget is spent, tends to write the review as plain text and then repeat itself until the 4096-token answer cap; the harness then asks it again to answer through the tool, which it does. That is most of the 403 seconds. Structured mode does not run into it, which is why the structured entry is the default in `config/models.yaml`.
 
