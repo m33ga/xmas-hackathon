@@ -19,8 +19,9 @@ from coliziune.harness.prompts import citation
 from coliziune.harness.retrieval import parse_hits, queries
 from coliziune.tools.checks.run import run_checks
 from coliziune.tools.citing import who_cites
+from coliziune.tools.definitions import get_definitions
 from coliziune.tools.errors import ProvisionNotFound, SearchUnavailable
-from coliziune.tools.lookup import get_provision
+from coliziune.tools.lookup import get_article, get_history, get_provision, list_acts
 from coliziune.tools.postgres import PostgresStore
 from coliziune.tools.search import search_semantic, search_text
 from coliziune.tools.server import postgres_server
@@ -277,3 +278,29 @@ def test_change_sets_and_checks_from_the_change_set_table(conn: psycopg.Connecti
         kinds = [finding.kind for finding in run_checks(store, change_set.id)]
 
     assert kinds == ["category_change", "limitation_change"]
+
+
+ARTICLES = [*sorted({ProvisionId.parse(pid).units[0].value for pid in fixture_store().provisions}), "999"]
+TERMS = ["infracțiuni ușoare", "infracțiuni grave", "infractiunii deosebit de grave", "pisică"]
+
+
+@pytest.mark.parametrize("article", ARTICLES)
+def test_get_article_matches_the_memory_store(store: PostgresStore, article: str):
+    assert outcome(get_article, store, "cp", article, TODAY) == outcome(
+        get_article, fixture_store(), "cp", article, TODAY
+    )
+
+
+@pytest.mark.parametrize("pid", IDS)
+def test_get_history_matches_the_memory_store(store: PostgresStore, pid: str):
+    assert outcome(get_history, store, pid) == outcome(get_history, fixture_store(), pid)
+
+
+def test_list_acts_matches_the_memory_store(store: PostgresStore):
+    assert list_acts(store) == list_acts(fixture_store())
+    assert list_acts(store, kind="law") == []
+
+
+@pytest.mark.parametrize("term", TERMS)
+def test_get_definitions_matches_the_memory_store(store: PostgresStore, term: str):
+    assert get_definitions(store, term, as_of=TODAY) == get_definitions(fixture_store(), term, as_of=TODAY)
