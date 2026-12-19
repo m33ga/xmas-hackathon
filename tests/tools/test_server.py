@@ -146,13 +146,30 @@ def test_cli_serves_the_fake_over_stdio_from_any_folder(tmp_path: Path):
     assert ProvisionView.model_validate(raw).text == "c) 15 ani de la săvîrșirea unei infracțiuni grave;"
 
 
-def test_cli_without_fake_says_what_to_do_from_any_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.chdir(tmp_path)
+def test_cli_without_postgres_says_how_to_start_it(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://nobody:x@127.0.0.1:1/none?connect_timeout=2")
 
     result = CliRunner().invoke(app, ["tools", "serve"])
 
     assert result.exit_code == 1
-    assert "use --fake" in result.stderr
+    assert "cannot reach Postgres" in result.stderr
+    assert "docker compose up" in result.stderr
+
+
+@pytest.mark.integration
+def test_cli_serves_the_postgres_tools_over_stdio(tmp_path: Path):
+    cli = ["-c", "from coliziune.cli import app; app()"]
+    transport = StdioTransport(command=sys.executable, args=[*cli, "tools", "serve"], cwd=str(tmp_path))
+
+    async def run() -> tuple[str, set[str]]:
+        async with Client(transport) as client:
+            info = client.server_info.name if client.server_info else ""
+            return info, {tool.name for tool in await client.list_tools()}
+
+    name, tools = asyncio.run(run())
+
+    assert name == "coliziune-tools"  # the fake one is "coliziune-tools-fake"
+    assert tools == TOOLS
 
 
 def test_cli_reports_a_missing_corpus(tmp_path: Path):

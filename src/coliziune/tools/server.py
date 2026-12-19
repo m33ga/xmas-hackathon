@@ -1,7 +1,8 @@
 """The MCP tool server (contract 5) over a corpus `Store`.
 
-`build_server` registers the tools on an MCP server; `fake_server` serves the WS1 corpus fixture from
-memory, for tests and demos without Postgres. Start one with `coliziune tools serve`.
+`build_server` registers the tools on an MCP server. `postgres_server` serves the corpus in Postgres;
+`fake_server` serves the WS1 corpus fixture from memory, for tests and demos without Postgres. Start one
+with `coliziune tools serve` (add `--fake` for the second).
 """
 
 from collections.abc import Iterator
@@ -9,13 +10,16 @@ from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 
+import psycopg
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import ValidationError
 
 from coliziune.contracts import DEFAULT_MAX_CHARS, CitingHit, ProvisionView, SearchHit
+from coliziune.embeddings import Embedder
 from coliziune.tools import citing, lookup, search
 from coliziune.tools.errors import ProvisionNotFound, SearchUnavailable
+from coliziune.tools.postgres import PostgresStore
 from coliziune.tools.store import FIXTURE_CORPUS_PATH, Store, load_sql_fixture
 
 SERVER_NAME = "coliziune-tools"
@@ -64,6 +68,12 @@ def build_server(store: Store, name: str = SERVER_NAME) -> MCPServer:
             return search.search_semantic(store, query, act, as_of, limit)
 
     return server
+
+
+def postgres_server(conn: psycopg.Connection, embedder: Embedder | None = None) -> MCPServer:
+    """The tool server over the corpus in Postgres. Give it an autocommit connection, so every call sees
+    the corpus as the daily sync left it; `embedder` must be the model that embedded the chunks."""
+    return build_server(PostgresStore(conn, embedder))
 
 
 def fake_server(corpus: Path = FIXTURE_CORPUS_PATH) -> MCPServer:

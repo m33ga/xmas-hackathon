@@ -2,23 +2,26 @@
 same tool results. Everything runs in one transaction that is rolled back, so a database holding the real
 Criminal Code is left as it was."""
 
+import asyncio
 from collections.abc import Callable, Iterator
 from datetime import date
 from typing import Any
 
 import psycopg
 import pytest
+from pydantic_ai.mcp import MCPToolset
 
 from coliziune.contracts import ChangeSet, ProvisionId
 from coliziune.db import apply_migrations, connect
 from coliziune.embeddings import EmbeddingError, as_pgvector
 from coliziune.harness.prompts import citation
-from coliziune.harness.retrieval import queries
+from coliziune.harness.retrieval import parse_hits, queries
 from coliziune.tools.citing import who_cites
 from coliziune.tools.errors import ProvisionNotFound, SearchUnavailable
 from coliziune.tools.lookup import get_provision
 from coliziune.tools.postgres import PostgresStore
 from coliziune.tools.search import search_semantic, search_text
+from coliziune.tools.server import postgres_server
 from coliziune.tools.store import FIXTURE_CORPUS_PATH, inherited_heading
 from tests.tools.examples import BASE, ROOT, TODAY, TrigramEmbedder, fixture_store
 
@@ -231,3 +234,16 @@ class DownEmbedder:
 def test_semantic_search_says_why_it_cannot_run(conn: psycopg.Connection, embedder: Any, message: str):
     with pytest.raises(SearchUnavailable, match=message):
         search_semantic(PostgresStore(conn, embedder), "prescripția", as_of=TODAY)
+
+
+def test_postgres_server_answers_over_mcp(conn: psycopg.Connection):
+    async def run() -> Any:
+        async with MCPToolset(postgres_server(conn, EMBEDDER)) as toolset:
+            provision = await toolset.direct_call_tool("get_provision", {"id": "md/cp/art-60/alin-1/lit-c"})
+            similar = await toolset.direct_call_tool("search_semantic", {"query": "persoana bolnava psihic"})
+            return provision, similar
+
+    provision, similar = asyncio.run(run())
+
+    assert provision["text"] == "c) 15 ani de la săvîrșirea unei infracțiuni grave;"
+    assert parse_hits(similar)[0].id.startswith("md/cp/art-95/")

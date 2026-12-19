@@ -4,7 +4,7 @@ import logging
 import os
 import sys
 from pathlib import Path
-from typing import Annotated, cast, get_args
+from typing import TYPE_CHECKING, Annotated, cast, get_args
 
 import typer
 
@@ -12,6 +12,9 @@ from coliziune import __version__
 from coliziune.contracts.registry import ModelRegistry
 from coliziune.contracts.review import Mode
 from coliziune.db import apply_migrations, connect
+
+if TYPE_CHECKING:
+    from mcp.server.mcpserver import MCPServer
 
 MODES: tuple[str, ...] = get_args(Mode)
 
@@ -576,23 +579,52 @@ def tools_serve(
         typer.Option(help="Corpus SQL fixture for --fake (default: tests/fixtures/corpus/cp-sample.sql)"),
     ] = None,
 ) -> None:
-    """Serve the MCP tools over stdio, or over streamable HTTP with --http."""
-    from coliziune.tools.server import fake_server
-    from coliziune.tools.store import FIXTURE_CORPUS_PATH
+    """Serve the MCP tools over stdio, or over streamable HTTP with --http.
 
-    if not fake:
-        typer.echo("error: the tools over Postgres are not built yet; use --fake", err=True)
-        raise typer.Exit(1)
-    path = corpus or FIXTURE_CORPUS_PATH
-    if not path.is_file():
-        typer.echo(f"error: no corpus fixture at {path}", err=True)
-        raise typer.Exit(1)
-    server = fake_server(path)
+    Without --fake the tools read the corpus in Postgres (DATABASE_URL), and search_semantic embeds queries
+    with the model at EMBEDDINGS_URL.
+    """
+    server = _fake_tool_server(corpus) if fake else _postgres_tool_server()
     if http is None:
         server.run("stdio")  # stdout carries the protocol: print nothing else there
         return
     typer.echo(f"tools on http://127.0.0.1:{http}/mcp", err=True)
     server.run("streamable-http", host="127.0.0.1", port=http)
+
+
+def _fake_tool_server(corpus: Path | None) -> "MCPServer":
+    from coliziune.tools.server import fake_server
+    from coliziune.tools.store import FIXTURE_CORPUS_PATH
+
+    path = corpus or FIXTURE_CORPUS_PATH
+    if not path.is_file():
+        typer.echo(f"error: no corpus fixture at {path}", err=True)
+        raise typer.Exit(1)
+    return fake_server(path)
+
+
+def _postgres_tool_server() -> "MCPServer":
+    import psycopg
+
+    from coliziune.embeddings import HttpEmbedder
+    from coliziune.tools.server import postgres_server
+
+    try:
+        conn = connect(autocommit=True)
+    except psycopg.OperationalError as error:
+        typer.echo(
+            f"error: cannot reach Postgres ({error}); start it with `docker compose up -d --wait`", err=True
+        )
+        raise typer.Exit(1) from None
+    provisions, chunks = conn.execute(
+        "select (select count(*) from provision), (select count(*) from chunk)"
+    ).fetchone()
+    typer.echo(f"corpus: {provisions} provisions, {chunks} chunks", err=True)
+    if not chunks:
+        typer.echo("warning: no chunks, so searches find nothing; run `coliziune corpus index`", err=True)
+    embedder = HttpEmbedder()
+    typer.echo(f"search_semantic embeds queries with {embedder.model} at {embedder.url}", err=True)
+    return postgres_server(conn, embedder)
 
 
 @corpus_app.command("index")
