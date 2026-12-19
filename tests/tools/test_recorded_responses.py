@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from coliziune.contracts import CitingHit, ProvisionView, SearchHit
-from tests.tools.record_responses import CHANGE_SETS, RECORDINGS, recordings
+from coliziune.contracts import ChangeSet, CitingHit, ProvisionView, SearchHit
+from tests.tools.record_responses import CHANGE_SETS, RECORDINGS, planned_calls, recordings
 
 RERUN = "run `uv run python -m tests.tools.record_responses`"
 RESULT_MODELS = {
@@ -56,3 +56,14 @@ def test_penalty_cut_recording_has_the_text_in_force_and_who_cites_it():
     assert calls["get_provision"]["result"]["version"] == "md/cp/art-326/alin-1@2009-04-14"
     assert [hit["from_id"] for hit in calls["who_cites"]["result"]] == ["md/cp/art-326/alin-3"]
     assert calls["search_text"]["result"][0]["id"].startswith("md/cp/art-326")
+
+
+def test_planned_calls_ask_who_cites_once_per_target():
+    change_set = ChangeSet.model_validate_json(
+        (CHANGE_SETS / "manual-cp-326-penalty-cut.json").read_text(encoding="utf-8")
+    )
+    twice = change_set.model_copy(update={"ops": change_set.ops * 2})
+
+    who_cites = [arguments["id"] for tool, arguments in planned_calls(twice) if tool == "who_cites"]
+
+    assert who_cites == ["md/cp/art-326/alin-1"]

@@ -36,6 +36,7 @@ Call = tuple[str, dict[str, Any]]
 def planned_calls(change_set: ChangeSet) -> list[Call]:
     """The tool calls to record for one change set, in a fixed order, without repeats."""
     as_of = change_set.base_date.isoformat()
+    targets = list(dict.fromkeys(op.target for op in change_set.ops))
     ids: list[str] = []
     for op in change_set.ops:
         ids.append(op.target)
@@ -44,7 +45,7 @@ def planned_calls(change_set: ChangeSet) -> list[Call]:
             ids.append(str(parent))
     unique_ids = list(dict.fromkeys(ids))
     calls: list[Call] = [("get_provision", {"id": pid, "as_of": as_of}) for pid in unique_ids]
-    calls += [("who_cites", {"id": op.target, "as_of": as_of}) for op in change_set.ops]
+    calls += [("who_cites", {"id": target, "as_of": as_of}) for target in targets]
     for query in dict.fromkeys(queries(change_set)):
         calls += [(tool, {"query": query, "as_of": as_of, "limit": SEARCH_LIMIT}) for tool in SEARCH_TOOLS]
     return calls
