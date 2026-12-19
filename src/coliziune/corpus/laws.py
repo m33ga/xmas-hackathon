@@ -33,7 +33,22 @@ _CODE_TITLE_RE = re.compile(r"\bCod(?:ul|ului)\s+penal\b", re.IGNORECASE)
 _LETTERS = "A-ZĂÎÂȘŞȚŢ"
 TITLE_RE = re.compile(rf"^(\d+)\s+[{_LETTERS}](?:\s*[{_LETTERS}])+$")
 """An act's title line in the column-aware text: `77 L E G E`, `195 CODUL PENAL`."""
-_SPACED_WORD_RE = re.compile(rf"^\s*(?:[{_LETTERS}]\s+){{2,}}[{_LETTERS}]\s*$")
+_ACT_TYPES = (
+    "LEGE",
+    "DECRET",
+    "HOTĂRÎRE",
+    "HOTĂRÂRE",
+    "HOTARIRE",
+    "COD",
+    "CODUL",
+    "ORDONANȚĂ",
+    "ORDONANŢĂ",
+    "DISPOZIȚIE",
+    "DISPOZIŢIE",
+)
+_TYPE_WORD = "|".join(r"\s*".join(word) for word in _ACT_TYPES)
+_TYPE_WORD_RE = re.compile(rf"^\s*(?:{_TYPE_WORD})\s*$")
+"""An act's type as its title prints it: `L E G E` letter-spaced, or `LEGE` when pdfium joins the letters."""
 MAX_PAGES = 16
 _FOLD = str.maketrans({"ş": "ș", "ţ": "ț", "â": "î"})
 _CODE_RES = {
@@ -104,7 +119,7 @@ def candidate_entries(conn: psycopg.Connection, since: date, until: date) -> lis
 
 
 def title_pages(texts: Sequence[str], entry: int) -> list[int]:
-    """0-based pages whose plain text may hold the title of act `entry` (its number and a spaced word).
+    """0-based pages whose plain text may hold the title of act `entry`: its number and its type.
 
     pdfium does not keep the reading order, so the number and `L E G E` may be far apart on the page, and a
     page number may equal the entry number: each candidate is confirmed on the column-aware text.
@@ -125,9 +140,9 @@ def page_range(texts: Sequence[str], start: int, entry: int, others: Sequence[in
 
 def _has_title(text: str, number: int) -> bool:
     lines = [line.strip() for line in text.splitlines()]
-    if any(re.fullmatch(rf"{number}\s+(?:[{_LETTERS}]\s+){{2,}}[{_LETTERS}]", line) for line in lines):
+    if any(re.fullmatch(rf"{number}\s+(?:{_TYPE_WORD})", line) for line in lines):
         return True
-    return str(number) in lines and any(_SPACED_WORD_RE.match(line) for line in lines)
+    return str(number) in lines and any(_TYPE_WORD_RE.match(line) for line in lines)
 
 
 def act_lines(lines: Sequence[Line], entry: int) -> list[Line]:

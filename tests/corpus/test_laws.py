@@ -83,3 +83,10 @@ def test_codes_named_in_any_spacing_or_spelling() -> None:
     assert codes_named("articolul 5 din Codului de procedură\npenală") == ["cpp"]
     assert codes_named("Codul contravenţional și Codul  fiscal") == ["cc", "cf"]
     assert codes_named("Legea nr. 100/2017 cu privire la actele normative") == []
+
+
+def test_title_found_when_pdfium_joins_the_letters() -> None:
+    page = "Nr. 353. Chişinău, 22 decembrie 2022.\nLEGE\npentru modificarea unor acte normative\n4\n"
+    assert title_pages([page], 4) == [0]
+    assert title_pages(["4 HOTĂRÎRE\ncu privire la"], 4) == [0]
+    assert title_pages(["4\nLEGEA nr. 100 se modifică"], 4) == []
