@@ -19,9 +19,9 @@ from coliziune.contracts import (
 
 def build_smoke(root: Path) -> list[GoldenCase]:
     fixtures = root / "tests/fixtures"
-    sql = (fixtures / "corpus/cp-sample.sql").read_text()
+    sql = (fixtures / "corpus/cp-sample.sql").read_text(encoding="utf-8")
     template = ChangeSet.model_validate_json(
-        (fixtures / "changesets/manual-cp-326-penalty-cut.json").read_text()
+        (fixtures / "changesets/manual-cp-326-penalty-cut.json").read_text(encoding="utf-8")
     )
     target = str(provision_id("cp", art=326, alin=1))
     # Read the original text and graph edges from the frozen SQL fixture, not run_checks output.
@@ -55,7 +55,7 @@ def build_smoke(root: Path) -> list[GoldenCase]:
         )
 
     broken = ChangeSet.model_validate_json(
-        (fixtures / "changesets/manual-cp-broken-reference.json").read_text()
+        (fixtures / "changesets/manual-cp-broken-reference.json").read_text(encoding="utf-8")
     )
     broken = broken.model_copy(update={"base_date": date(2009, 4, 14)})
     return [
@@ -104,7 +104,9 @@ def main() -> None:
     cases = build_smoke(root)
     output = root / "bench/golden/smoke.jsonl"
     output.write_text(
-        "".join(json.dumps(case.model_dump(mode="json"), ensure_ascii=False) + "\n" for case in cases)
+        "".join(json.dumps(case.model_dump(mode="json"), ensure_ascii=False) + "\n" for case in cases),
+        encoding="utf-8",
+        newline="\n",
     )
 
 
