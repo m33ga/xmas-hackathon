@@ -40,7 +40,7 @@ function responseError(status, payload) {
     error.validation = detail.map(({ loc, msg }) =>
       [Array.isArray(loc) ? loc.join(" · ") : "", msg]
         .filter(Boolean)
-        .join(" — "),
+        .join(" - "),
     );
   }
   return error;
@@ -139,33 +139,49 @@ export function client(origin, exportBase, request = fetch) {
     return fromExport(path);
   }
 
-  async function submit(id, body, token) {
-    if (!origin || !token)
-      throw Error("Publicarea necesită un API activ și un token.");
-    const response = await request(
-      origin +
-        "/api/v1/proposals" +
-        (id ? "/" + encode(id) + "/revisions" : ""),
-      {
-        method: "POST",
-        redirect: "error",
-        headers: {
-          ...tunnelHeaders,
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + token,
-        },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(15000),
+  async function post(path, body, token, missing) {
+    if (!origin || !token) throw Error(missing);
+    const response = await request(origin + "/api/v1" + path, {
+      method: "POST",
+      redirect: "error",
+      headers: {
+        ...tunnelHeaders,
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + token,
       },
-    ).catch(() => null);
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15000),
+    }).catch(() => null);
     if (!response) throw Error(unknownWrite);
     if (response.status === 429) throw rateLimit(response);
     const result = await response.json().catch(() => undefined);
     if (result === undefined || response.status >= 500)
       throw Error(unknownWrite);
     if (!response.ok) throw responseError(response.status, result);
+    return result;
+  }
+
+  async function submit(id, body, token) {
+    const result = await post(
+      "/proposals" + (id ? "/" + encode(id) + "/revisions" : ""),
+      body,
+      token,
+      "Publicarea necesită un API activ și un token.",
+    );
     if (!result?.revision || !(id || result.id))
       throw Error("Verificați lista pentru a confirma publicarea.");
+    return result;
+  }
+
+  async function requestReview(changeSetId, revision, token) {
+    const result = await post(
+      "/reviews",
+      { change_set_id: changeSetId, ...(revision ? { revision } : {}) },
+      token,
+      "Solicitarea unei analize necesită un API activ și un token.",
+    );
+    if (!result?.review_id)
+      throw Error("Verificați lista analizelor pentru a confirma solicitarea.");
     return result;
   }
 
@@ -173,5 +189,6 @@ export function client(origin, exportBase, request = fetch) {
     read: async (path) => (await readWithSource(path)).data,
     readWithSource,
     submit,
+    requestReview,
   };
 }

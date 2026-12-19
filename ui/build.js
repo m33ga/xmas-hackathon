@@ -24,7 +24,7 @@ await build({
   bundle: true,
   assetNames: "assets/[name]-[hash]",
   loader: {
-    ".jpg": process.argv.includes("--standalone") ? "dataurl" : "file",
+    ".woff2": process.argv.includes("--standalone") ? "dataurl" : "file",
   },
   jsx: "automatic",
   outfile: "dist/app.js",

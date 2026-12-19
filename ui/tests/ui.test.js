@@ -147,7 +147,7 @@ async function mount(t, origin = "", fixture = snapshot, exportFiles = null) {
   const output = await build({
     entryPoints: ["src/main.jsx"],
     bundle: true,
-    loader: { ".jpg": "dataurl" },
+    loader: { ".woff2": "dataurl" },
     jsx: "automatic",
     write: false,
     outfile: "app.js",
@@ -273,23 +273,13 @@ test("JSON authorization errors are preserved without static fallback", async ()
     await assert.rejects(api.submit(null, {}, "test"), { status: code });
   }
 });
-test("editorial register controls work without inventing review or legal status", async (t) => {
+test("register controls work without inventing review or legal status", async (t) => {
   const { w, doc, wait } = await mount(t);
   await wait(/Codul fiscal/);
-  assert.equal(doc.querySelector(".brand").textContent, "COLIZIUNE");
-  assert.equal(doc.querySelectorAll(".hero-tree").length, 1);
+  assert.equal(doc.querySelector(".brand").textContent, "Coliziune");
+  assert.equal(doc.querySelector("img"), null);
   assert.equal(doc.querySelectorAll(".register-entry").length, 1);
-  const previous = doc.querySelector('[aria-label="Fotografia precedentă"]');
-  previous.click();
-  await wait(/03 \/ 03/);
-  assert.match(
-    doc.querySelector(".hero-image").src,
-    /^data:image\/jpeg;base64,/,
-  );
-  previous.dispatchEvent(
-    new w.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
-  );
-  await wait(/01 \/ 03/);
+  assert.match(doc.querySelector(".register-entry").textContent, /18 decembrie 2026/);
   const filterButtons = doc.querySelectorAll(".register-filters button");
   filterButtons[1].click();
   await wait(/Niciun rezultat/);
@@ -338,7 +328,7 @@ test("detail tabs operate by keyboard, unreviewed revision is not assigned an ol
   await wait(/Risc 36\/100/);
   assert.match(
     doc.querySelector(".review-card").textContent,
-    /Text de referință: 2026-12-19/,
+    /Text de referință: 19 decembrie 2026/,
   );
   assert.ok(doc.querySelector('a.cite[href$="/2026-12-19"]'));
 });
@@ -457,7 +447,7 @@ test("review listing preserves historical evidence and prefers the active review
 test("authentication returns to the unsent draft and provision IDs validate using modern UnicodeSets", async (t) => {
   const { w, doc, wait } = await mount(t, "https://api.example.org");
   w.location.hash = "#edit";
-  await wait(/Propunere nouă/);
+  await wait(/Importă textul unei modificări/);
   const title = doc.querySelector("form input");
   Object.getOwnPropertyDescriptor(
     w.HTMLInputElement.prototype,
@@ -472,7 +462,7 @@ test("authentication returns to the unsent draft and provision IDs validate usin
   await wait(/Token personal/);
   doc.querySelector('input[name="token"]').value = "test";
   doc.querySelector("form button.primary").click();
-  await wait(/Propunere nouă/);
+  await wait(/Importă textul unei modificări/);
   assert.equal(doc.querySelector("form input").value, "Draft retained");
   assert.equal(w.location.hash, "#edit");
 });
@@ -567,7 +557,7 @@ test("findings open evidence at the cited version and offer the score method", a
   await wait(/Fragment din exemplul de contract/);
   assert.match(
     evidence.querySelector('a[href$="/2009-04-14"]').textContent,
-    /@2009-04-14/,
+    /Codul penal, art\. 16 alin\. \(3\)versiunea din 14 aprilie 2009/,
   );
   const cited = evidence
     .querySelector('a[href$="/2009-04-14"]')
