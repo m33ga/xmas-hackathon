@@ -23,6 +23,9 @@ def conn():
     with connect() as connection:
         apply_migrations(connection)
         connection.commit()
+        # Open the outer transaction now: `replace_act` then runs as a savepoint and the rollback below
+        # undoes it. Without it, its own transaction would commit over the developer's corpus.
+        connection.execute("select 1")
         yield connection
         connection.rollback()
 
