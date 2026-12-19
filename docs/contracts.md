@@ -296,6 +296,8 @@ Served by `coliziune.tools` over MCP (stdio for local clients, streamable HTTP f
 
 Every result carries `version` ids (`{provision_id}@{valid_from}`). The harness records them for the grounding guard.
 
+**How the harness connects.** Over streamable HTTP at `TOOLS_URL` (default `http://127.0.0.1:8765/mcp`). A list result may be returned bare or wrapped as `{"result": [...]}`. `rag` mode needs `search_text` and `search_semantic`. `harness` mode needs `get_provision`, `who_cites` and `run_checks`, and offers the model `get_article`, `get_definitions`, `get_history` and the two searches when the server has them. The harness pins `as_of` itself, so the model never sets it. `tests/harness/sample_tools.py` is a working reference over six real provisions (`uv run python tests/harness/sample_tools.py --http 8765`). Tool names, argument names and output fields must match this table.
+
 ## 6. Check finding
 
 Produced by deterministic checks and by the model; the same shape for both.
@@ -380,11 +382,11 @@ FastAPI, prefix `/api/v1`. Responses are JSON. All `GET` endpoints are public an
 | `GET /bills/{id}` | Bill details, documents, change set |
 | `GET /change-sets/{id}?revision` | Contract 4, latest revision by default |
 | `GET /change-sets/{id}/render?revision` | The revision as amendment wording in the official form: `{id, revision, text}` |
-| `GET /change-sets/{id}/reviews` | Every review of the change set, newest revision first: `[{review_id, revision, model, mode, status, risk_score}]` |
+| `GET /change-sets/{id}/reviews` | Every review of the change set, newest revision first: `[{review_id, revision, superseded, model, mode, status, risk_score}]`; `superseded` is true when a newer revision exists |
 | `POST /proposals?model&mode` | Member only. Create a manual proposal (contract 4a), returns `{id, revision, review_id}` and queues its review (default model, `harness`) |
 | `POST /proposals/{id}/revisions?model&mode` | Member only, author of the proposal (else 403). Submit new edits (contract 4a), returns `{id, revision, review_id}` and queues its review |
-| `POST /reviews` | Member only. Queue a review (contract 7 request), returns `{review_id}` |
-| `GET /reviews/{id}` | Status and, when done, contract 7 result |
+| `POST /reviews` | Member only. Queue a review (contract 7 request; `model` defaults to the registry default and `mode` to `harness`, so `{change_set_id}` is enough), returns `{review_id}` |
+| `GET /reviews/{id}` | `{review_id, change_set_id, revision, superseded, model, mode, status, created_at, finished_at, error, result}`: status and, when done, the contract 7 result |
 | `GET /provisions/{id}?as_of` | Same as the `get_provision` tool |
 | `GET /provisions/{id}/history` | Same as the `get_history` tool |
 | `GET /search?q&mode=text\|semantic&as_of` | Search hits |

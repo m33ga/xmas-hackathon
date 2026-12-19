@@ -52,6 +52,12 @@ class ReviewRow:
     finished_at: datetime | None
     error: str | None
     result: ReviewResult | None
+    latest_revision: int
+    """The newest revision of the change set; a review of an older one is superseded."""
+
+    @property
+    def superseded(self) -> bool:
+        return self.revision < self.latest_revision
 
 
 class UnknownChangeSet(LookupError):
@@ -123,14 +129,15 @@ def requeue_interrupted(conn: psycopg.Connection) -> int:
 
 def get_review(conn: psycopg.Connection, review_id: UUID) -> ReviewRow | None:
     row = conn.execute(
-        "select id, change_set_id, revision, model, mode, status, created_at, finished_at, error, result"
-        " from review where id = %s",
+        "select r.id, r.change_set_id, r.revision, r.model, r.mode, r.status, r.created_at, r.finished_at,"
+        " r.error, r.result, (select max(c.revision) from change_set c where c.id = r.change_set_id)"
+        " from review r where r.id = %s",
         (review_id,),
     ).fetchone()
     if row is None:
         return None
     result = ReviewResult.model_validate(row[9]) if row[9] is not None else None
-    return ReviewRow(*row[:9], result=result)
+    return ReviewRow(*row[:9], result=result, latest_revision=row[10])
 
 
 def _load_change_set(conn: psycopg.Connection, change_set_id: str, revision: int) -> ChangeSet:

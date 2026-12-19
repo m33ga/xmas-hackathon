@@ -28,8 +28,10 @@ class ReviewRequest(ContractModel):
 
     change_set_id: ChangeSetId
     revision: int | None = Field(default=None, ge=1, description="None means the latest revision")
-    model: str = Field(description="Model id from the model registry")
-    mode: Mode
+    model: str | None = Field(
+        default=None, description="Model id from the model registry; None means its default"
+    )
+    mode: Mode = "harness"
     tool_budget: int = Field(default=8, ge=0)
 
 
