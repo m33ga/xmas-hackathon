@@ -30,6 +30,8 @@ uv run coliziune reviews run --change-set tests/harness/change_set.json --model 
 uv run coliziune reviews run --change-set tests/harness/change_set.json --model fake-structured --mode harness --tool-budget 4
 ```
 
+Stored change sets are reviewed through the queue: `coliziune reviews queue <id>` adds a review (manual proposals first), `coliziune reviews queue-bills` adds the bills not yet reviewed, and `coliziune reviews run-queue` runs them one at a time. If the model or tool server is down, the review stays queued and the command exits 1.
+
 Tests are packages: shared test data goes in a module such as `tests/<area>/examples.py`, never imported from `conftest.py`.
 
 The code layout and import rules are in [.ai-factory/ARCHITECTURE.md](.ai-factory/ARCHITECTURE.md). New tables go in a new numbered file in `db/migrations/`; never edit a migration that is already on `main`.
