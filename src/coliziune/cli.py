@@ -557,3 +557,32 @@ def tools_serve(
         return
     typer.echo(f"tools on http://127.0.0.1:{http}/mcp", err=True)
     server.run("streamable-http", host="127.0.0.1", port=http)
+
+
+@corpus_app.command("index")
+def corpus_index(
+    changed_only: Annotated[
+        bool, typer.Option("--changed-only", help="Only versions that have no chunk yet")
+    ] = False,
+    act: Annotated[str | None, typer.Option(help="Only this act, e.g. cp")] = None,
+) -> None:
+    """Chunks, full-text vectors and bge-m3 embeddings of the corpus; logs a pipeline_run."""
+    import json
+
+    from coliziune.corpus import index as corpus_index_module
+    from coliziune.db import record_run
+    from coliziune.embeddings import EmbeddingError, HttpEmbedder
+
+    with (
+        connect(autocommit=True) as conn,
+        record_run(conn, corpus_index_module.JOB) as run,
+        HttpEmbedder() as embedder,
+    ):
+        try:
+            stats = corpus_index_module.index_corpus(conn, embedder, act=act, changed_only=changed_only)
+        except EmbeddingError as error:
+            run.error = str(error)
+            typer.echo(f"error: {error}", err=True)
+            raise typer.Exit(1) from None
+        run.stats = stats.as_dict()
+    typer.echo(json.dumps(run.stats, ensure_ascii=False, indent=2))
