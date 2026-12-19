@@ -1,6 +1,5 @@
 """One review of one change set revision with one model and mode (contract 7)."""
 
-import asyncio
 import time
 import uuid
 from datetime import UTC, datetime
@@ -12,6 +11,7 @@ from pydantic_ai.output import PromptedOutput, ToolOutput
 
 from coliziune.contracts import ChangeSet, ModelEntry, ReviewResult, SearchHit, Usage, risk_score
 from coliziune.contracts.review import Mode
+from coliziune.harness import loop
 from coliziune.harness.errors import ModelUnavailable, NotReviewable, ReviewFailed, ServiceUnavailable
 from coliziune.harness.grounding import ground
 from coliziune.harness.output import ModelReview
@@ -46,7 +46,7 @@ def run_review(
     tool_budget: int = DEFAULT_TOOL_BUDGET,
 ) -> ReviewResult:
     """Synchronous wrapper around `review`."""
-    return asyncio.run(
+    return loop.run(
         review(change_set, entry, mode, hardware=hardware, toolset=toolset, tool_budget=tool_budget)
     )
 

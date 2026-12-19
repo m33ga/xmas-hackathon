@@ -4,7 +4,7 @@
 # at its own copy of this file.
 models:
   - id: qwen3-4b-2507-q4
-    endpoint: http://localhost:1234/v1
+    endpoint: http://127.0.0.1:1234/v1
     model: qwen/qwen3-4b-2507
     tool_calling: native
     context: 32768
@@ -14,7 +14,7 @@ models:
       loaded with `lms load qwen/qwen3-4b-2507 --gpu max --context-length 32768 --parallel 1`.
       Harness reviews take about 7 minutes here (docs/local-setup.md)
   - id: qwen3-4b-2507-q4-structured
-    endpoint: http://localhost:1234/v1
+    endpoint: http://127.0.0.1:1234/v1
     model: qwen/qwen3-4b-2507
     tool_calling: structured
     context: 32768

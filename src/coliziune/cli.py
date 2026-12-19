@@ -29,6 +29,12 @@ def main() -> None:
     logging.basicConfig(level=level, format="%(levelname)s %(name)s: %(message)s")
     for noisy in ("httpx", "httpx2", "httpcore", "openai", "mcp", "fastmcp"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
+    if sys.platform == "win32":
+        # `ops up` stops its services with CTRL_BREAK_EVENT (Windows cannot send Ctrl+C to one process):
+        # treat it as Ctrl+C, so `finally` blocks run (the tunnel stops ngrok, the worker requeues).
+        import signal
+
+        signal.signal(signal.SIGBREAK, signal.default_int_handler)
     # Romanian text must print on Windows consoles that default to a legacy code page.
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -302,6 +308,10 @@ def gazette_sync(
     until: Annotated[
         str | None, typer.Option(help="Last publication date, YYYY-MM-DD (default: today)")
     ] = None,
+    days: Annotated[
+        int | None,
+        typer.Option(help="Only the last N days (instead of --since), e.g. on a fresh machine", min=1),
+    ] = None,
     limit: Annotated[int | None, typer.Option(help="Stop after this many listed issues")] = None,
     delay: Annotated[float, typer.Option(help="Seconds between requests to monitorul.gov.md")] = 1.0,
     refetch: Annotated[bool, typer.Option("--refetch", help="Download PDFs again even when stored")] = False,
@@ -314,7 +324,7 @@ def gazette_sync(
 ) -> None:
     """Store Monitorul Oficial issues and their PDFs (Part I when split); logs a pipeline_run."""
     import json
-    from datetime import date
+    from datetime import date, timedelta
 
     from coliziune.db import record_run
     from coliziune.sources.monitorul import MonitorulClient
@@ -327,13 +337,18 @@ def gazette_sync(
         except ValueError:
             raise typer.BadParameter("expected YYYY-MM-DD", param_hint=name) from None
 
+    if since and days:
+        raise typer.BadParameter("give --since or --days, not both", param_hint="--days")
     store = RawStore(raw_dir or raw_root())
     with (
         connect(autocommit=True) as conn,
         record_run(conn, gazette.JOB) as run,
         MonitorulClient(delay=delay) as client,
     ):
-        first = parse_day(since, "--since") if since else gazette.default_since(conn)
+        if days:
+            first = date.today() - timedelta(days=days)
+        else:
+            first = parse_day(since, "--since") if since else gazette.default_since(conn)
         last = parse_day(until, "--until") if until else date.today()
         stats = gazette.sync_gazette(
             conn, client, store, since=first, until=last, limit=limit, refetch=refetch, laws_only=laws_only
@@ -824,3 +839,181 @@ def bench_compare(
         raise typer.Exit(1) from None
     out.write_text(rendered, encoding="utf-8")
     typer.echo(f"wrote {out}")
+
+
+# ---- ops: checks, bootstrap, the whole stack, demo data ---------------------------------------------------
+
+
+@ops_app.command("check")
+def ops_check(
+    names: Annotated[
+        list[str] | None, typer.Argument(help="Checks to run: db, model, tools, embeddings (default: all)")
+    ] = None,
+    model: Annotated[str | None, typer.Option(help="Model id (default: the registry's default)")] = None,
+) -> None:
+    """Check that the database, model, MCP tool server and embedding model answer. Exits 1 if not."""
+    from coliziune.harness import load_models
+    from coliziune.ops.checks import CHECKS, run_checks
+
+    wanted = names or list(CHECKS)
+    unknown = [n for n in wanted if n not in CHECKS]
+    if unknown:
+        raise typer.BadParameter(f"unknown check(s) {', '.join(unknown)}; known: {', '.join(CHECKS)}")
+    results = run_checks(wanted, load_models, model)  # type: ignore[arg-type]
+    for result in results:
+        typer.echo(result.line())
+    if not all(r.ok for r in results):
+        raise typer.Exit(1)
+
+
+@ops_app.command("bootstrap")
+def ops_bootstrap(
+    schedule: Annotated[Path, typer.Option(help="One-time steps", exists=True)] = Path(
+        "config/bootstrap.yaml"
+    ),
+) -> None:
+    """Fill a fresh machine once: the Criminal Code's base issue, the last two weeks, the corpus, its index.
+
+    Safe to run again; it continues where it stopped. Logged as a `bootstrap` pipeline_run.
+    """
+    import json
+
+    from coliziune.ops.daily import BOOTSTRAP_JOB, load_schedule, run_daily
+
+    with connect(autocommit=True) as conn:
+        results = run_daily(conn, load_schedule(schedule), job=BOOTSTRAP_JOB)
+    typer.echo(json.dumps(results, ensure_ascii=False, indent=2))
+    if any(r["outcome"] == "failed" for r in results.values()):
+        raise typer.Exit(1)
+
+
+@ops_app.command("up")
+def ops_up(
+    worker: Annotated[
+        bool, typer.Option("--worker", help="Also run the review worker (reviews run-queue --watch)")
+    ] = False,
+    tunnel: Annotated[bool, typer.Option("--tunnel", help="Also expose the API through ngrok")] = False,
+    host: Annotated[str, typer.Option(help="Address the API listens on")] = "127.0.0.1",
+    port: Annotated[int, typer.Option(help="Port of the API")] = 8000,
+    watch: Annotated[float, typer.Option(help="Seconds between the worker's looks at the queue")] = 10,
+    max_priority: Annotated[
+        int | None, typer.Option(help="Worker runs reviews up to this priority (0: manual proposals only)")
+    ] = 0,
+    all_priorities: Annotated[
+        bool, typer.Option("--all-priorities", help="Worker runs bill reviews too")
+    ] = False,
+    domain: Annotated[str | None, typer.Option(help="Static ngrok domain (default: NGROK_DOMAIN)")] = None,
+) -> None:
+    """Start the tool server, the API and optionally the worker and tunnel; Ctrl+C stops them all.
+
+    The tool server listens where TOOLS_URL points. Each service must answer its health check before the
+    next starts; their logs are streamed with a name prefix.
+    """
+    import time
+
+    import httpx
+    from dotenv import load_dotenv
+
+    from coliziune.harness import load_models
+    from coliziune.harness.retrieval import tools_url
+    from coliziune.ops.checks import check_db, check_embeddings, check_model, check_tools
+    from coliziune.ops.stack import Stack, StackError, names_width, plan
+
+    load_dotenv()
+    db = check_db()
+    typer.echo(db.line())
+    if not db.ok:
+        raise typer.Exit(1)
+    for check in (check_model(load_models()), check_embeddings()):
+        typer.echo(check.line() + ("" if check.ok else "  (reviews will wait in the queue until it answers)"))
+
+    url = tools_url()
+    services = plan(
+        tools_url=url,
+        api_host=host,
+        api_port=port,
+        worker=worker,
+        watch_seconds=watch,
+        max_priority=None if all_priorities else max_priority,
+        tunnel=tunnel,
+        domain=domain or os.environ.get("NGROK_DOMAIN") or None,
+    )
+    stack = Stack(echo=typer.echo)
+    stack.width = names_width(services)
+    health = f"http://{services[1].port[0] if services[1].port else host}:{port}/api/v1/health"
+
+    def api_ready() -> bool:
+        try:
+            return httpx.get(health, timeout=10).status_code == 200
+        except httpx.HTTPError:
+            return False
+
+    code = 0
+    try:
+        for service in services:
+            started = time.monotonic()
+            running = stack.start(service)
+            probes = {
+                "tools": lambda: check_tools(url, timeout=3).ok,
+                "api": api_ready,
+                "worker": lambda since=started: time.monotonic() - since > 3,
+                "tunnel": lambda r=running: any(line.startswith("tunnel up") for line in r.lines),
+            }
+            if not stack.wait_ready(running, probes[service.name]):
+                typer.echo(f"error: {service.name} did not come up; its log is above", err=True)
+                code = 1
+                return
+            typer.echo(f"up: {service.name} (pid {running.process.pid}) {service.url or ''}".rstrip())
+        typer.echo("")
+        typer.echo(f"tools   {url}")
+        typer.echo(f"API     http://127.0.0.1:{port}/api/v1  (docs: /api/v1/docs, health: /api/v1/health)")
+        if stack.tunnel_url:
+            typer.echo(f"public  {stack.tunnel_url}/api/v1  (send the ngrok-skip-browser-warning header)")
+        if worker:
+            typer.echo(
+                f"worker  reviews run-queue every {watch:g}s" + ("" if all_priorities else " (manual)")
+            )
+        typer.echo("stack up; press Ctrl+C to stop everything")
+        done = stack.wait()
+        typer.echo(f"error: {done.service.name} exited with code {done.process.returncode}", err=True)
+        code = 1
+    except StackError as error:
+        typer.echo(f"error: {error}", err=True)
+        code = 1
+    except KeyboardInterrupt:
+        typer.echo("stopping")
+    finally:
+        for name, pid, exit_code in stack.stop():
+            typer.echo(f"stopped {name} (pid {pid}, exit {exit_code})")
+        if code:
+            raise typer.Exit(code)
+
+
+@ops_app.command("seed-demo")
+def ops_seed_demo(
+    rotate_tokens: Annotated[
+        bool,
+        typer.Option("--rotate-tokens", help="Give the demo members new tokens (the old ones stop working)"),
+    ] = False,
+    model: Annotated[
+        str | None, typer.Option(help="Model id for the reviews (default: the registry's)")
+    ] = None,
+) -> None:
+    """Demo members and manual proposals on the current Criminal Code, with their reviews queued. Idempotent.
+
+    Member tokens are printed only when a member is created (or with --rotate-tokens).
+    """
+    from coliziune.harness import load_models
+    from coliziune.ops.demo import DemoError, seed
+
+    model_id = _model_id(load_models(), model)
+    with connect() as conn:
+        try:
+            report = seed(conn, model_id, rotate_tokens=rotate_tokens)
+        except DemoError as error:
+            conn.rollback()
+            typer.echo(f"error: {error}", err=True)
+            raise typer.Exit(1) from None
+        conn.commit()
+    for line in report:
+        typer.echo(line)
