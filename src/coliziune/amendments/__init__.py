@@ -1,5 +1,27 @@
-"""Amendment parser (contract 3): `parse(text, context)` turns amending wording into operations."""
+"""Amendments: parse amending wording (contract 3), build ops from proposal edits and render them (4a)."""
 
 from coliziune.amendments.parser import ParseContext, parse
+from coliziune.amendments.proposals import (
+    CurrentText,
+    EditsRejected,
+    InMemoryText,
+    Rejection,
+    StaleEdits,
+    TextVersion,
+    from_edits,
+)
+from coliziune.amendments.render import act_title, render
 
-__all__ = ["ParseContext", "parse"]
+__all__ = [
+    "CurrentText",
+    "EditsRejected",
+    "InMemoryText",
+    "ParseContext",
+    "Rejection",
+    "StaleEdits",
+    "TextVersion",
+    "act_title",
+    "from_edits",
+    "parse",
+    "render",
+]
