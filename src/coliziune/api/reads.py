@@ -93,11 +93,13 @@ def get_change_set(conn: psycopg.Connection, change_set_id: str, revision: int |
 
 def change_set_reviews(conn: psycopg.Connection, change_set_id: str) -> list[dict[str, Any]]:
     rows = conn.execute(
-        "select id, revision, model, mode, status, (result->>'risk_score')::int, created_at, finished_at"
+        "select id, revision, model, mode, status, (result->>'risk_score')::int, created_at, finished_at,"
+        " revision < (select max(c.revision) from change_set c where c.id = %s)"
         " from review where change_set_id = %s order by revision desc, created_at desc",
-        (change_set_id,),
+        (change_set_id, change_set_id),
     ).fetchall()
     keys = ["review_id", "revision", "model", "mode", "status", "risk_score", "created_at", "finished_at"]
+    keys += ["superseded"]
     return [dict(zip(keys, row, strict=True)) for row in rows]
 
 
@@ -144,6 +146,7 @@ def review_json(row: Any) -> dict[str, Any]:
         "review_id": row.id,
         "change_set_id": row.change_set_id,
         "revision": row.revision,
+        "superseded": row.superseded,
         "model": row.model,
         "mode": row.mode,
         "status": row.status,

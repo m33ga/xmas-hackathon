@@ -92,6 +92,13 @@ Owns running a review with any model, and the system around it.
 - Scheduler for the daily jobs, run logs, ngrok setup, static JSON export as a demo fallback.
 - `coliziune api serve`, `reviews run-queue`.
 
+**What other workstreams can rely on (delivered)**
+- **Workstream 1 (corpus).** `config/schedule.yaml` already lists `corpus rebuild --act cp` and `corpus index --changed-only` after `gazette sync`. They are skipped until the commands exist, then run nightly with no other change. Log each run with `coliziune.db.record_run(conn, "<job>")`; it shows in `coliziune ops runs` and `GET /runs`. The next migration number is `0005`.
+- **Workstream 2 (bills).** Write change sets only. `reviews queue-bills` queues a review for every bill change set revision without one, and runs nightly after `bills sync`. Proposals' edits are checked with your `amendments.postgres.PostgresText`, and `render` serves `GET /change-sets/{id}/render` and the export.
+- **Workstream 3 (tools).** Serve contract 5 over streamable HTTP at `TOOLS_URL`. The connection rules and a working reference server are in contract 5. Point the harness at your server and run `coliziune reviews run --mode harness` to try it end to end. The API's `/provisions` and `/search` endpoints call your tools through the same URL.
+- **Workstream 5 (evaluation).** `coliziune.harness.review.run_review(change_set, entry, mode, *, hardware, toolset=None, tool_budget=8)` (`hardware` is `registry.hardware`) returns a contract 7 `ReviewResult` with usage (tokens, tool calls, seconds) and grounding counts. Register models in `config/models.yaml`. The `fake-native` and `fake-structured` entries run the whole pipeline without a GPU. `ModelUnavailable` and `ToolServerUnavailable` mean "start the server", not a wrong answer.
+- **UI.** Contract 9 is the API, served at `/api/v1` with live docs at `/api/v1/docs`. Reads are public; writes send `Authorization: Bearer <member token>` (`coliziune members add`). Through ngrok, send `ngrok-skip-browser-warning: 1` on every request. The offline fallback is the static export in contract 9: base + path + `.json`.
+
 **Delivers first:** the scaffold and contracts package on day one, then the fake model and a `bare` mode review end to end.
 
 **Done when:** one command runs a review in each mode with any registered model, the API serves bills and reviews through the tunnel, and the daily jobs run unattended.

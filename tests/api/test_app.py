@@ -36,7 +36,7 @@ def registry() -> ModelRegistry:
         ModelEntry(id=i, endpoint=down, model="m", tool_calling="native", context=8192, temperature=0)
         for i in ("demo", "other")
     ]
-    return ModelRegistry(models=entries, hardware="test")
+    return ModelRegistry(models=entries, hardware="test", default="demo")
 
 
 def make_client(rate: int = 1000, tools: Any = None) -> TestClient:
@@ -240,8 +240,10 @@ def test_only_the_author_submits_revisions(client, conn):
     assert client.post(path, json=draft(text="(1) Alt text."), headers=other).status_code == 403
     revised = client.post(path, json=draft(text="(1) Alt text."), headers=author)
     assert revised.status_code == 201 and revised.json()["revision"] == 2
-    revisions = {r["revision"] for r in client.get(f"/api/v1/change-sets/{proposal}/reviews").json()}
-    assert revisions == {1, 2}
+    reviews = client.get(f"/api/v1/change-sets/{proposal}/reviews").json()
+    assert {(r["revision"], r["superseded"]) for r in reviews} == {(1, True), (2, False)}
+    older = next(r["review_id"] for r in reviews if r["revision"] == 1)
+    assert client.get(f"/api/v1/reviews/{older}").json()["superseded"] is True
     assert (
         client.post("/api/v1/proposals/manual-nope/revisions", json=draft(), headers=author).status_code
         == 404
@@ -267,3 +269,11 @@ def test_review_requests_are_checked(client, conn):
     )
     unknown = {**request, "change_set_id": "bill-1-1999"}
     assert client.post("/api/v1/reviews", json=unknown, headers=headers).status_code == 404
+
+
+def test_a_review_request_needs_only_the_change_set(client, conn):
+    _, headers = token(conn)
+    response = client.post("/api/v1/reviews", json={"change_set_id": BILL_CS}, headers=headers)
+    assert response.status_code == 202
+    review = client.get(f"/api/v1/reviews/{response.json()['review_id']}").json()
+    assert (review["model"], review["mode"], review["status"]) == ("demo", "harness", "queued")
