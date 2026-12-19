@@ -266,9 +266,10 @@ LAW_TEXT = """Articolul I. - Legea nr. 999/1999 cu privire la teste (Monitorul O
 
 @pytest.fixture
 def conn():
-    from coliziune.db import connect
+    from coliziune.db import apply_migrations, connect
 
     with connect() as conn:
+        apply_migrations(conn)
         _cleanup(conn)
         conn.execute(
             "insert into act (id, kind, number, title) values (%s, 'law', '999', 'Legea de test')",
