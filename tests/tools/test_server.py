@@ -1,12 +1,16 @@
 import asyncio
+import sys
 from typing import Any
 
 import pytest
 from fastmcp.client import Client
+from fastmcp.client.transports import StdioTransport
 from mcp.server.mcpserver import MCPServer
 from pydantic_ai.exceptions import ModelRetry
 from pydantic_ai.mcp import MCPToolset
+from typer.testing import CliRunner
 
+from coliziune.cli import app
 from coliziune.contracts import CitingHit, ProvisionView
 from coliziune.harness.retrieval import parse_hits
 from coliziune.tools.server import fake_server
@@ -78,3 +82,23 @@ def test_search_text_results_parse_like_the_harness_reads_them(server: MCPServer
 def test_errors_reach_the_model_with_their_message(server: MCPServer, arguments: dict, message: str):
     with pytest.raises(ModelRetry, match=message):
         call(server, "get_provision", arguments)
+
+
+def test_cli_serves_the_fake_over_stdio():
+    cli = ["-c", "from coliziune.cli import app; app()"]
+    transport = StdioTransport(
+        command=sys.executable,
+        args=[*cli, "tools", "serve", "--fake", "--corpus", str(CORPUS)],
+        cwd=str(ROOT),
+    )
+
+    raw = call(Client(transport), "get_provision", {"id": "md/cp/art-60/alin-1/lit-c"})
+
+    assert ProvisionView.model_validate(raw).text == "c) 15 ani de la săvîrșirea unei infracțiuni grave;"
+
+
+def test_cli_without_fake_says_what_to_do():
+    result = CliRunner().invoke(app, ["tools", "serve"])
+
+    assert result.exit_code == 1
+    assert "use --fake" in result.stderr
