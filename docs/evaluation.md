@@ -104,3 +104,25 @@ The comparison is with what a reviewer has today: reading the bill and searching
 5. Tokenizer efficiency (C6).
 6. Failures: examples where the harness did worse, with an explanation.
 7. Limits: what the golden set does not cover.
+
+### Running the matrix now
+
+Start a dedicated MCP server with the exact golden set mounted as an in-memory change-set overlay. This does not write to the corpus or the live proposal register, and expected answers never enter the tools. Keep the regular MCP server on port 8765.
+
+```sh
+uv run coliziune tools serve --benchmark bench/golden/smoke.jsonl --http 8767
+```
+
+Then, from another terminal with the local model loaded:
+
+```sh
+TOOLS_URL=http://127.0.0.1:8767/mcp uv run coliziune bench run \
+  --models qwen3-4b-2507-q4-structured --modes bare,rag,harness \
+  --golden bench/golden/smoke.jsonl --split smoke --repeats 3 \
+  --corpus-snapshot <local-snapshot-id> --run-id qwen-smoke
+uv run coliziune bench report qwen-smoke
+```
+
+For an engineering check without model weights, add `--fake` to the dedicated MCP server, use `uv run coliziune models fake`, and select `fake-native,fake-structured` instead of the real model. This runs 90 trials but is not a real-model benchmark. Use the fixture's SHA-256 for the corpus snapshot identifier. For the held-out benchmark, replace the golden path with the validated full dataset and select `--split test`. Split membership is fixed by SHA-256 of case id modulo 5 (0 is dev, other values test). Smoke cases are excluded from dev/test.
+
+Resume by running the same command from the same checkout with the same settings and run id. The runner stores one atomic record per trial, preserving invalid-output failures; infrastructure outages leave remaining trials pending. The manifest pins the golden bytes, registry, case order, mode order, repetitions, corpus snapshot identifier, Git revision and runner platform. Use a clean checkout and frozen corpus; the snapshot identifier is supplied by the operator, not independently verified. Use separate run ids on each hardware worker; assign distinct model ids to workers to avoid repeated model loads. Do not run two writers against the same run directory. The report provides case-bootstrap F1 intervals, latency and token usage; independent invalid-citation auditing, memory, power, tokenizer and cost measurements still require implementation or instrumentation.
