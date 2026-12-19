@@ -136,6 +136,8 @@ class _Parser:
             siblings = [c for c in parent.children if c.kind == kind]
             if not follows(kind, siblings[-1].value if siblings else None, match.group(1)):
                 return False
+            marker_end = text.index(")") + 1
+            text = f"{text[:marker_end]} {text[marker_end:].lstrip()}"  # `(1)Crearea` reads `(1) Crearea`
             unit = Unit(kind, match.group(1), paragraphs=[[text]])
             parent.children.append(unit)
             self.stack[index + 1 :] = [unit]

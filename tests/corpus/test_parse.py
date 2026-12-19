@@ -108,6 +108,11 @@ def test_superscripts_points_and_duplicates() -> None:
     assert parsed.problems == ["art. 134¹: md/cp/art-134-1 appears twice"]
 
 
+def test_a_marker_printed_without_a_space_gets_one() -> None:
+    parsed = parse(bold("Articolul 284. Crearea"), body("(1)Crearea sau conducerea unui grup criminal"))
+    assert parsed.by_id()["md/cp/art-284/alin-1"].text == "(1) Crearea sau conducerea unui grup criminal"
+
+
 def test_follows() -> None:
     assert follows("alin", None, "1")
     assert not follows("alin", None, "1¹")
