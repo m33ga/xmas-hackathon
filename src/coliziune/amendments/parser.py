@@ -1,0 +1,359 @@
+"""Amendment parser (contract 3): amending wording to operations, by rules only.
+
+Each clause is matched against the standard formulas of Moldovan amending laws. A clause that matches
+none of them, or that matches but cannot be resolved to provision ids, goes to `unparsed` with a reason.
+Nothing is guessed.
+"""
+
+import re
+from dataclasses import dataclass
+
+from coliziune.amendments.structure import split_articles
+from coliziune.amendments.units import (
+    SUPERSCRIPTS,
+    UnitRef,
+    apply_refs,
+    find_act,
+    find_unit_refs,
+    previous_sibling,
+    unknown_code,
+    written,
+)
+from coliziune.contracts import AmendmentOp, AmendmentSource, ParseResult, Position, Unparsed
+from coliziune.contracts.ids import ProvisionId, Unit, UnitKind
+
+
+@dataclass(frozen=True, slots=True)
+class ParseContext:
+    """What the text does not say itself.
+
+    `source_act` is the amending act (or `proiect-{year}-{number}` for a bill). `act` is the act amended
+    when the text does not name one, for example a single instruction quoted out of its law.
+    """
+
+    source_act: str
+    act: str | None = None
+
+
+class _Unparsable(Exception):
+    """A clause that no rule can turn into operations; the message is the reason."""
+
+
+_WS_RE = re.compile(r"\s+")
+_NORMALISE = str.maketrans({"ş": "ș", "ţ": "ț", "Ş": "Ș", "Ţ": "Ț", "«": "„", "»": "”", "“": "”"})
+
+_PUBLICATION_RE = re.compile(r"\((?:[^()]|\([^()]*\))*Monitorul\s+Oficial(?:[^()]|\([^()]*\))*\)", re.I)
+_LATER_CHANGES_RE = re.compile(r",?\s*cu\s+modificările(?:\s+și\s+completările)?\s+ulterioare\s*,?", re.I)
+_ACT_NAME_RE = re.compile(r"\s+din\s+(?:Codul|Legea|Legii)\b.*?(?=,|\s+(?:se|va)\s)", re.I | re.S)
+_AMENDS_RE = re.compile(
+    r"\bse\s+(?:modifică|completează)(?:\s+și\s+se\s+completează)?\s*,?\s*după\s+cum", re.I
+)
+
+_CONTENT_RE = re.compile(r"(?:următorul|următoarea)\s+(?:cuprins|conținut|redacție)\s*:", re.I)
+_VERB_RE = re.compile(
+    r"\b(?:va\s+avea|vor\s+avea|se\s+(?:completează|introduce|abrogă|substituie|înlocuiesc|înlocuiește"
+    r"|exclud|exclude|modifică))\b",
+    re.I,
+)
+_PARTIAL_RE = re.compile(r"\b(dispoziția|partea\s+introductivă|enunț(?:ul)?|fraza|sancțiunea\s+va)\b", re.I)
+_WHAT = r"(?:cuvintele|cuvântul|textul|sintagma|cifra|cifrele|numărul|numerele)"
+_WITH = (
+    r"(?:(?:cuvintele|cuvântul|textul|sintagma|cifra|cifrele|următorul\s+text|următoarele\s+cuvinte)"
+    r"\s*:?\s*)?"
+)
+_SUBSTITUTE_RE = re.compile(
+    rf"{_WHAT}\s+„(?P<find>[^„”]+)”\s*,?\s*se\s+(?:substituie|înlocuiesc|înlocuiește)\s+cu\s+{_WITH}„(?P<text>.*)”",
+    re.I | re.S,
+)
+_INSERT_WORDS_RE = re.compile(
+    rf"după\s+{_WHAT}\s+„(?P<find>[^„”]+)”\s*,?\s*se\s+completează\s+cu\s+{_WITH}„(?P<text>.*)”",
+    re.I | re.S,
+)
+_DELETE_WORDS_RE = re.compile(rf"{_WHAT}\s+„(?P<find>[^„”]+)”\s*,?\s*se\s+(?:exclud|exclude|abrogă)\b", re.I)
+_APPEND_RE = re.compile(
+    r"se\s+completează\s+(?:în\s+final\s+)?cu\s+"
+    r"(?:următorul\s+text|următoarele\s+cuvinte|cuvintele|cuvântul|textul)\s*:?\s*„(?P<text>.*)”",
+    re.I | re.S,
+)
+_REPEAL_RE = re.compile(r"\bse\s+abrog[ăa]\b", re.I)
+_INSERT_RE = re.compile(r"\bse\s+(?:completează|introduce)\b(?:\s+cu\b)?", re.I)
+_NEW_UNIT_RE = re.compile(r"\b(?:un|o)\s+(alineat|articol|literă|punct)\s+nou[ăa]?\b", re.I)
+_NEW_UNIT_KIND: dict[str, UnitKind] = {"alineat": "alin", "articol": "art", "literă": "lit", "punct": "pct"}
+_ANCHOR_RE = re.compile(r"\b(după|înainte\s+de)\s+(?=articolul|alineatul|litera|punctul|art\.|alin\.)", re.I)
+
+_HEADING_RE = re.compile(rf"^Articolul\s+\d+[{SUPERSCRIPTS}]*\.")
+_PARAGRAPH_RE = re.compile(
+    rf"^(?:\(\d+[{SUPERSCRIPTS}]*\)|[a-z][{SUPERSCRIPTS}]*\)|\d+[{SUPERSCRIPTS}]*\)|Articolul\s+\d|se\s+pedeps)"
+)
+
+
+def parse(text: str, context: ParseContext) -> ParseResult:
+    """Parse amending text (a whole law or bill, one article, or one instruction) into operations."""
+    text = text.translate(_NORMALISE)
+    ops: list[AmendmentOp] = []
+    unparsed: list[Unparsed] = []
+    for article in split_articles(text):
+        act = find_act(_strip_publication(article.intro)) or context.act
+        if article.intro and not _AMENDS_RE.search(article.intro) and not _VERB_RE.search(article.intro):
+            continue  # entry into force, final provisions
+        for point in article.points:
+            scope: ProvisionId | None = None
+            header = ""
+            for index, clause in enumerate(point.clauses):
+                quote = _one_line(f"{header} {clause}" if header else clause)
+                clause_act = find_act(_strip_publication(_instruction(clause))) or act
+                if index == 0 and not _VERB_RE.search(clause):
+                    header = clause
+                    scope = _header_scope(clause, clause_act) if clause_act else None
+                    continue
+                if clause_act is None:
+                    name = unknown_code(clause) or unknown_code(article.intro)
+                    reason = f"act not in the act codes table: {name}" if name else "amended act not named"
+                    unparsed.append(Unparsed(quote=quote, reason=reason))
+                    continue
+                if index == 0:
+                    scope = _point_scope(clause, clause_act)
+                source = AmendmentSource(act=context.source_act, unit=point.unit, quote=quote)
+                try:
+                    ops.extend(_clause_ops(clause, clause_act, scope, source))
+                except (_Unparsable, ValueError) as error:
+                    unparsed.append(Unparsed(quote=quote, reason=str(error)))
+    return ParseResult(ops=ops, unparsed=unparsed)
+
+
+def _clause_ops(
+    clause: str, act: str, scope: ProvisionId | None, source: AmendmentSource
+) -> list[AmendmentOp]:
+    content_match = _CONTENT_RE.search(clause)
+    instruction = _one_line(_strip_act_name(clause[: content_match.start()] if content_match else clause))
+    if re.search(r"\bdenumirea\b", instruction, re.I):
+        raise _Unparsable("heading change: contract 3 has no operation for a heading")
+    if partial := _PARTIAL_RE.search(instruction):
+        raise _Unparsable(f"change to part of a unit ({partial[1]}): contract 3 has no operation for it")
+    if content_match:
+        content = _content(clause[content_match.end() :])
+        if _INSERT_RE.search(instruction):
+            return _insert_ops(instruction, content, act, scope, source)
+        if re.search(r"\bva\s+avea\b|\bvor\s+avea\b", instruction, re.I):
+            target = _target(instruction, act, scope)
+            return [_op(target, "replace", source, text=content)]
+        raise _Unparsable("new text given, but no known formula")
+    return _word_ops(instruction, act, scope, source)
+
+
+def _word_ops(
+    instruction: str, act: str, scope: ProvisionId | None, source: AmendmentSource
+) -> list[AmendmentOp]:
+    if match := _SUBSTITUTE_RE.search(instruction):
+        targets = _targets(instruction[: match.start()], act, scope)
+        return [_op(t, "substitute", source, find=match["find"], text=_words(match["text"])) for t in targets]
+    if match := _INSERT_WORDS_RE.search(instruction):
+        targets = _targets(instruction[: match.start()], act, scope)
+        joined = _join_words(match["find"], match["text"])
+        return [_op(t, "substitute", source, find=match["find"], text=joined) for t in targets]
+    if match := _DELETE_WORDS_RE.search(instruction):
+        targets = _targets(instruction[: match.start()], act, scope)
+        return [_op(t, "delete_words", source, find=match["find"]) for t in targets]
+    if match := _APPEND_RE.search(instruction):
+        targets = _targets(instruction[: match.start()], act, scope)
+        return [_op(t, "append_words", source, text=_words(match["text"])) for t in targets]
+    if match := _REPEAL_RE.search(instruction):
+        targets = _targets(instruction[: match.start()], act, scope)
+        return [_op(t, "repeal", source) for t in targets]
+    raise _Unparsable("no known formula")
+
+
+def _insert_ops(
+    instruction: str, content: str, act: str, scope: ProvisionId | None, source: AmendmentSource
+) -> list[AmendmentOp]:
+    verb = _INSERT_RE.search(instruction)
+    assert verb is not None
+    before, after = instruction[: verb.start()], instruction[verb.end() :]
+    anchor: ProvisionId | None = None
+    if anchor_match := _ANCHOR_RE.search(before):
+        if anchor_match[1].lower() != "după":
+            raise _Unparsable("insert before a unit: only 'după' is handled")
+        anchor_refs = find_unit_refs(before[anchor_match.end() :])
+        anchor = apply_refs(scope if anchor_refs and anchor_refs[0].kind != "art" else None, act, anchor_refs)
+        before = before[: anchor_match.start()]
+    parent_refs = find_unit_refs(before)
+    parent = apply_refs(scope, act, parent_refs) if parent_refs else scope
+    if anchor is not None:
+        parent = anchor.parent
+    kind, values = _new_units(after, content)
+    if parent is not None and parent.leaf.kind == kind:
+        parent = parent.parent  # "La articolul 284, se introduce alin. (2¹)" names the article, not a sibling
+    texts = _split_units(content, kind, values)
+    ops = []
+    for value, text in zip(values, texts, strict=True):
+        target = _unit_id(act, parent, kind, value)
+        if anchor is None:
+            prev = previous_sibling(value)
+            if prev is None:
+                raise _Unparsable(f"cannot place {written(kind, value)}: it is the first unit of its kind")
+            anchor = _unit_id(act, parent, kind, prev)
+        ops.append(_op(target, "insert", source, text=text, position=Position(after=str(anchor))))
+        anchor = target
+    return ops
+
+
+def _unit_id(act: str, parent: ProvisionId | None, kind: UnitKind, value: str) -> ProvisionId:
+    return parent.child(kind, value) if parent else ProvisionId(act, (Unit(kind, value),))
+
+
+def _new_units(after_verb: str, content: str) -> tuple[UnitKind, list[str]]:
+    if new := _NEW_UNIT_RE.search(after_verb):
+        kind = _NEW_UNIT_KIND[new[1].lower()]
+        refs = find_unit_refs(_first_marker_as_ref(kind, content))
+        if not refs:
+            raise _Unparsable(f"new {new[1]} without a number in its text")
+        return kind, list(refs[0].values)
+    refs = find_unit_refs(after_verb)
+    if len(refs) != 1:
+        raise _Unparsable("cannot tell which units are inserted")
+    return refs[0].kind, list(refs[0].values)
+
+
+def _first_marker_as_ref(kind: UnitKind, content: str) -> str:
+    patterns = {
+        "alin": (rf"^\((\d+[{SUPERSCRIPTS}]*)\)", "alineatul ({})"),
+        "art": (rf"^Articolul\s+(\d+[{SUPERSCRIPTS}]*)", "articolul {}"),
+        "lit": (rf"^([a-z][{SUPERSCRIPTS}]*)\)", "litera {})"),
+        "pct": (rf"^(\d+[{SUPERSCRIPTS}]*)\)", "punctul {})"),
+    }
+    pattern, template = patterns[kind]
+    match = re.match(pattern, content)
+    return template.format(match[1]) if match else ""
+
+
+def _split_units(content: str, kind: UnitKind, values: list[str]) -> list[str]:
+    """Cut the new text into one piece per inserted unit, at each unit's marker."""
+    starts: list[int] = []
+    for value in values:
+        marker = re.escape(written(kind, value))
+        pattern = rf"^Articolul\s+{marker}\." if kind == "art" else rf"^{marker}"
+        match = re.search(pattern, content, re.MULTILINE)
+        if match is None or (starts and match.start() <= starts[-1]):
+            raise _Unparsable(f"new text does not hold {written(kind, value)} where expected")
+        starts.append(match.start())
+    if starts[0] != 0:
+        raise _Unparsable(f"new text does not start with {written(kind, values[0])}")
+    ends = [*starts[1:], len(content)]
+    return [content[s:e].strip() for s, e in zip(starts, ends, strict=True)]
+
+
+def _target(instruction: str, act: str, scope: ProvisionId | None) -> ProvisionId:
+    targets = _targets(_verb_prefix(instruction), act, scope)
+    if len(targets) != 1:
+        raise _Unparsable("one unit expected, several named")
+    return targets[0]
+
+
+def _targets(prefix: str, act: str, scope: ProvisionId | None) -> list[ProvisionId]:
+    """Units named before the verb, narrowed from the scope.
+
+    A plural ('alineatele (2) și (3)') gives several targets.
+    """
+    refs = find_unit_refs(prefix)
+    if not refs:
+        if scope is None:
+            raise _Unparsable("no unit named")
+        return [scope]
+    *head, last = refs
+    base = apply_refs(scope, act, head) if head else scope
+    targets = [
+        apply_refs(base, act, [UnitRef(last.kind, (value,), last.start, last.end)]) for value in last.values
+    ]
+    return [t for t in targets if t is not None]
+
+
+def _verb_prefix(instruction: str) -> str:
+    verb = _VERB_RE.search(instruction)
+    return instruction[: verb.start()] if verb else instruction
+
+
+def _header_scope(header: str, act: str) -> ProvisionId | None:
+    """`La articolul 21:` or `La articolul 112 alineatul (1),` sets the scope of the clauses below it."""
+    refs = find_unit_refs(_strip_act_name(header))
+    try:
+        return apply_refs(None, act, refs) if refs else None
+    except ValueError:
+        return None
+
+
+def _point_scope(clause: str, act: str) -> ProvisionId | None:
+    """The article a point is about, from `La articolul X` or `Articolul X` at its start."""
+    match = re.match(rf"(?:La\s+)?(?:articolul|art\.)\s+(\d+[{SUPERSCRIPTS}]*)", clause, re.I)
+    if match is None:
+        return None
+    return apply_refs(None, act, find_unit_refs(match.group()))
+
+
+def _op(
+    target: ProvisionId,
+    op: str,
+    source: AmendmentSource,
+    *,
+    text: str | None = None,
+    find: str | None = None,
+    position: Position | None = None,
+) -> AmendmentOp:
+    return AmendmentOp(
+        target=str(target),
+        op=op,  # type: ignore[arg-type]
+        text=text,
+        find=_one_line(find) if find is not None else None,
+        position=position,
+        source=source,
+        confidence="rule",
+    )
+
+
+def _content(raw: str) -> str:
+    """New text after `următorul cuprins:`, without the quotes, with wrapped lines joined."""
+    text = raw.strip()
+    if text.startswith("„"):
+        close = text.rfind("”")
+        if close <= 0:
+            raise _Unparsable("new text opens a quote that is never closed")
+        text = text[1:close]
+    lines = [line.strip() for line in text.strip().splitlines() if line.strip()]
+    paragraphs: list[str] = []
+    for line in lines:
+        after_heading = (
+            bool(paragraphs) and _HEADING_RE.match(paragraphs[-1]) is not None and line[:1].isupper()
+        )
+        wrapped = not _PARAGRAPH_RE.match(line) and not after_heading
+        if paragraphs and wrapped and not paragraphs[-1].endswith(":"):
+            paragraphs[-1] += " " + line
+        else:
+            paragraphs.append(line)
+    return "\n".join(_WS_RE.sub(" ", p) for p in paragraphs)
+
+
+def _words(text: str) -> str:
+    """Words inside quotes: one line, and a leading space before punctuation dropped (`„ , descendență”`)."""
+    return _one_line(text).lstrip()
+
+
+def _join_words(find: str, added: str) -> str:
+    words = _words(added)
+    return _one_line(find) + (words if words[:1] in ",.;:)" else " " + words)
+
+
+def _instruction(clause: str) -> str:
+    match = _CONTENT_RE.search(clause)
+    head = clause[: match.start()] if match else clause
+    return head.split("„", 1)[0]
+
+
+def _strip_publication(text: str) -> str:
+    return _LATER_CHANGES_RE.sub(" ", _PUBLICATION_RE.sub(" ", text))
+
+
+def _strip_act_name(text: str) -> str:
+    return _ACT_NAME_RE.sub("", _strip_publication(text))
+
+
+def _one_line(text: str) -> str:
+    return _WS_RE.sub(" ", text).strip()
