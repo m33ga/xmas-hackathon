@@ -9,6 +9,7 @@ from typing import Annotated, cast, get_args
 import typer
 
 from coliziune import __version__
+from coliziune.contracts.registry import ModelRegistry
 from coliziune.contracts.review import Mode
 from coliziune.db import apply_migrations, connect
 
@@ -87,13 +88,114 @@ def reviews_run(
     typer.echo(payload)
 
 
+@reviews_app.command("queue")
+def reviews_queue(
+    change_set_id: Annotated[str, typer.Argument(help="Id of a stored change set")],
+    revision: Annotated[int | None, typer.Option(help="Revision to review (default: the latest)")] = None,
+    model: Annotated[str | None, typer.Option(help="Model id (default: the registry's default)")] = None,
+    mode: Annotated[str, typer.Option(help="bare, rag or harness")] = "harness",
+    priority: Annotated[int, typer.Option(help="0 runs first (manual proposals), 10 for bills")] = 0,
+    tool_budget: Annotated[
+        int, typer.Option(min=0, help="Tool calls the model may make in harness mode")
+    ] = 8,
+) -> None:
+    """Queue a review of a stored change set revision and print its id."""
+    from coliziune.api.queue import UnknownChangeSet, enqueue
+    from coliziune.harness import load_models
+
+    if mode not in MODES:
+        raise typer.BadParameter(f"mode must be one of {', '.join(MODES)}", param_hint="--mode")
+    model_id = _model_id(load_models(), model)
+    with connect() as conn:
+        try:
+            review_id = enqueue(
+                conn,
+                change_set_id,
+                revision,
+                model_id,
+                cast(Mode, mode),
+                priority=priority,
+                tool_budget=tool_budget,
+            )
+        except UnknownChangeSet as error:
+            typer.echo(f"error: {error}", err=True)
+            raise typer.Exit(1) from None
+        conn.commit()
+    typer.echo(str(review_id))
+
+
+@reviews_app.command("queue-bills")
+def reviews_queue_bills(
+    model: Annotated[str | None, typer.Option(help="Model id (default: the registry's default)")] = None,
+    mode: Annotated[str, typer.Option(help="bare, rag or harness")] = "harness",
+) -> None:
+    """Queue a review for every reviewable bill revision that has none yet."""
+    from coliziune.api.queue import enqueue_unreviewed_bills
+    from coliziune.harness import load_models
+
+    if mode not in MODES:
+        raise typer.BadParameter(f"mode must be one of {', '.join(MODES)}", param_hint="--mode")
+    model_id = _model_id(load_models(), model)
+    with connect() as conn:
+        queued = enqueue_unreviewed_bills(conn, model_id, cast(Mode, mode))
+        conn.commit()
+    typer.echo(f"queued {queued} bill review(s)")
+
+
+@reviews_app.command("run-queue")
+def reviews_run_queue(
+    max_priority: Annotated[
+        int | None, typer.Option(help="Only run reviews up to this priority, e.g. 0 by day for manual ones")
+    ] = None,
+    limit: Annotated[int | None, typer.Option(help="Stop after this many reviews")] = None,
+    watch: Annotated[
+        float | None, typer.Option(help="Keep running; look for new reviews every this many seconds")
+    ] = None,
+) -> None:
+    """Run queued reviews, most urgent first; each pass is logged as a review-queue pipeline_run."""
+    import time
+
+    from coliziune.api.queue import has_queued, work
+    from coliziune.harness import load_models
+    from coliziune.harness.errors import ServiceUnavailable
+
+    registry = load_models()
+    with connect(autocommit=True) as conn:
+        while True:
+            if has_queued(conn, max_priority):
+                try:
+                    stats = work(conn, registry, max_priority=max_priority, limit=limit)
+                except ServiceUnavailable as error:
+                    typer.echo(f"error: {error}", err=True)
+                    if watch is None:
+                        raise typer.Exit(1) from None
+                else:
+                    typer.echo(", ".join(f"{key} {value}" for key, value in stats.items()))
+            elif watch is None:
+                typer.echo("no queued reviews")
+            if watch is None:
+                return
+            time.sleep(watch)
+
+
+def _model_id(registry: ModelRegistry, model: str | None) -> str:
+    if model is None:
+        return registry.default_entry.id
+    try:
+        return registry.get(model).id
+    except KeyError:
+        raise typer.BadParameter(f"no model {model!r} in the registry", param_hint="--model") from None
+
+
 @models_app.command("list")
 def models_list() -> None:
     """List the models in the registry."""
     from coliziune.harness import load_models
 
-    for entry in load_models().models:
-        typer.echo(f"{entry.id}\t{entry.tool_calling}\t{entry.endpoint}\t{entry.model}")
+    registry = load_models()
+    for entry in registry.models:
+        default = "\tdefault" if entry.id == registry.default_entry.id else ""
+        typer.echo(f"{entry.id}\t{entry.tool_calling}\t{entry.endpoint}\t{entry.model}{default}")
 
 
 @models_app.command("fake")

@@ -349,6 +349,7 @@ models:
     context: 32768
     temperature: 0.1
     notes: Q4_K_M, LM Studio
+default: qwen3-8b-q4                # optional: the model for reviews that name none; the first if unset
 hardware: "fill in: CPU, GPU, VRAM, RAM"
 ```
 
@@ -418,7 +419,10 @@ One entry point, `coliziune`, with a group per workstream. The scheduler only ca
 | `coliziune bills sync` | Workstream 2 |
 | `coliziune tools serve [--http PORT]` | Workstream 3 |
 | `coliziune api serve` | Workstream 4 |
-| `coliziune reviews run-queue` | Workstream 4 |
+| `coliziune reviews run --change-set FILE --model M --mode harness` (one review, no database) | Workstream 4 |
+| `coliziune reviews queue ID [--revision N] [--model M] [--mode harness]` | Workstream 4 |
+| `coliziune reviews queue-bills` (bill revisions without a review, priority 10) | Workstream 4 |
+| `coliziune reviews run-queue [--max-priority 0] [--watch SECONDS]` | Workstream 4 |
 | `coliziune members add --name N --role member` (prints the token once) | Workstream 4 |
 | `coliziune bench run --models a,b --modes bare,rag,harness` | Workstream 5 |
 

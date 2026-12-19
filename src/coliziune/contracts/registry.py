@@ -27,6 +27,9 @@ class ModelRegistry(ContractModel):
     """All models available to the harness and the benchmark."""
 
     models: list[ModelEntry]
+    default: str | None = Field(
+        default=None, description="Model id used when none is given; the first if unset"
+    )
     hardware: str
 
     @model_validator(mode="after")
@@ -34,7 +37,14 @@ class ModelRegistry(ContractModel):
         ids = [entry.id for entry in self.models]
         if len(set(ids)) != len(ids):
             raise ValueError(f"duplicate model ids in {ids}")
+        if self.default is not None and self.default not in ids:
+            raise ValueError(f"default model {self.default!r} is not one of {ids}")
         return self
+
+    @property
+    def default_entry(self) -> ModelEntry:
+        """The model for reviews that name none: the demo model."""
+        return self.get(self.default) if self.default else self.models[0]
 
     def get(self, model_id: str) -> ModelEntry:
         """The entry with this id; KeyError when absent."""
