@@ -115,9 +115,16 @@ def rows(words: Iterable[dict[str, Any]], tolerance: float = ROW_TOLERANCE) -> l
 
 
 def find_gutter(words: Sequence[dict[str, Any]], width: float) -> float | None:
-    """The x between two columns, or None for a one-column page."""
+    """The x between two columns, or None for a one-column page.
+
+    Only words in the body size count: titles set larger (`202 L E G E`, a law's caption) run across the
+    gutter, and a page holding several acts has several of them above its column blocks.
+    """
     if not words:
         return None
+    sizes = Counter(round(float(w.get("size", 0.0)), 1) for w in words)
+    body = sizes.most_common(1)[0][0]
+    words = [w for w in words if abs(round(float(w.get("size", 0.0)), 1) - body) <= 0.3] or list(words)
     middle = width / 2
     best: tuple[int, float, float] | None = None
     for x in range(int(middle - GUTTER_SEARCH), int(middle + GUTTER_SEARCH) + 1):
@@ -150,8 +157,11 @@ def reading_order(words: Sequence[dict[str, Any]], width: float, page: int = 1) 
         left.clear()
         right.clear()
 
+    body = Counter(round(float(w.get("size", 0.0)), 1) for w in words).most_common(1)[0][0]
     for row in rows(words):
-        if any(w["x0"] < gutter < w["x1"] for w in row):
+        # A row across the gutter, or a large bold title (`202 L E G E`, letter-spaced so that it may fall
+        # on one side of the gutter), starts a new block: what the columns held so far comes first.
+        if any(w["x0"] < gutter < w["x1"] for w in row) or _is_title(row, body):
             flush()
             ordered.append(_line(page, FULL, row))
             continue
@@ -163,6 +173,14 @@ def reading_order(words: Sequence[dict[str, Any]], width: float, page: int = 1) 
             right.append(_line(page, RIGHT, right_words))
     flush()
     return ordered
+
+
+TITLE_RATIO = 1.25
+"""A bold row at least this much larger than the body text is a title."""
+
+
+def _is_title(row: Sequence[dict[str, Any]], body: float) -> bool:
+    return bool(body) and all(w.get("bold") and float(w.get("size", 0.0)) >= TITLE_RATIO * body for w in row)
 
 
 def _line(page: int, column: int, words: Sequence[dict[str, Any]]) -> Line:
