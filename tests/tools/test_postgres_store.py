@@ -3,6 +3,7 @@ same tool results. Everything runs in one transaction that is rolled back, so a 
 Criminal Code is left as it was."""
 
 import asyncio
+import dataclasses
 from collections.abc import Callable, Iterator
 from datetime import date
 from typing import Any
@@ -12,7 +13,7 @@ import pytest
 from psycopg.types.json import Jsonb
 from pydantic_ai.mcp import MCPToolset
 
-from coliziune.contracts import ChangeSet, ProvisionId
+from coliziune.contracts import AmendmentOp, ChangeSet, ProvisionId
 from coliziune.db import apply_migrations, connect
 from coliziune.embeddings import EmbeddingError, as_pgvector
 from coliziune.harness.prompts import citation
@@ -304,3 +305,22 @@ def test_list_acts_matches_the_memory_store(store: PostgresStore):
 @pytest.mark.parametrize("term", TERMS)
 def test_get_definitions_matches_the_memory_store(store: PostgresStore, term: str):
     assert get_definitions(store, term, as_of=TODAY) == get_definitions(fixture_store(), term, as_of=TODAY)
+
+
+@pytest.mark.parametrize("target", ["md/cp/art-16/alin-2", "md/cp/art-16/alin-4", "md/cp/art-16"])
+def test_undefined_terms_match_the_memory_store(conn: psycopg.Connection, target: str):
+    base = ChangeSet.model_validate_json(PENALTY_CUT.read_text(encoding="utf-8"))
+    repeal = base.model_copy(
+        update={"revision": 9, "ops": [AmendmentOp(target=target, op="repeal", confidence="rule")]}
+    )
+    memory = dataclasses.replace(fixture_store(), change_sets={repeal.id: [repeal]})
+    with conn.transaction(force_rollback=True):
+        conn.execute(
+            "insert into change_set (id, revision, body, created_at) values (%s, %s, %s, now())",
+            (repeal.id, repeal.revision, Jsonb(repeal.model_dump(mode="json"))),
+        )
+
+        in_postgres = run_checks(PostgresStore(conn), repeal.id)
+
+    assert in_postgres == run_checks(memory, repeal.id)
+    assert in_postgres and all(finding.kind == "undefined_term" for finding in in_postgres)
