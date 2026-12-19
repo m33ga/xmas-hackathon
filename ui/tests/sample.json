@@ -63,6 +63,7 @@
       "risk_score": 36,
       "model": "qwen3-8b-q4",
       "mode": "harness",
+      "affected": ["md/cp/art-326/alin-1", "md/cp/art-16/alin-3"],
       "findings": [
         {
           "severity": "high",

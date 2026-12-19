@@ -1,5 +1,6 @@
+import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import {
   ArrowUpRight,
   Search,
@@ -9,7 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { client, encode, list, provisionPath } from "./api.js";
-import { Hero, Watermark, PhotoCredits } from "./editorial.jsx";
+import { Hero, Watermark, PhotoCredits, Tree } from "./editorial.jsx";
 import "./style.css";
 
 const today = () =>
@@ -100,10 +101,10 @@ function Cite({ value, date }) {
     </a>
   );
 }
-function Register({ view, id }) {
+function Register({ view, id, initialTerm }) {
   const bills = view === "bills",
     page = Number(id) || 1;
-  const [term, set] = useState("");
+  const [term, set] = useState(initialTerm);
   const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState("source");
   const [workflow, setWorkflow] = useState("");
@@ -160,6 +161,9 @@ function Register({ view, id }) {
                     ? hasReview(item)
                     : !hasReview(item))) &&
                 [
+                  item.id,
+                  item.responsible_committee,
+                  item.registered_on,
                   item.title,
                   item.registration_number,
                   item.author_name,
@@ -246,6 +250,14 @@ function Register({ view, id }) {
                     {rows.length} {rows.length === 1 ? "rezultat" : "rezultate"}{" "}
                     · Pagina {page}
                   </p>
+                  {rows.length > 0 && (
+                    <div className="register-columns" aria-hidden="true">
+                      <span>Nr. / Rev.</span>
+                      <span>Proiect</span>
+                      <span>Analiză</span>
+                      <span>Stadiu</span>
+                    </div>
+                  )}
                   {rows.map((item) => {
                     const review = item.latest_review;
                     const risk = review?.risk_score;
@@ -273,8 +285,7 @@ function Register({ view, id }) {
                                     ? "ID autor: " +
                                       (item.author || item.origin?.author)
                                     : ""),
-                              statusLabel(item.status) ||
-                                status[review?.status],
+                              item.responsible_committee,
                             ]
                               .filter(Boolean)
                               .join(" · ") || "Detalii în dosar"}
@@ -290,6 +301,9 @@ function Register({ view, id }) {
                               : hasReview(item)
                                 ? "Analize în dosar"
                                 : "Fără analiză"}
+                        </span>
+                        <span className="entry-status">
+                          {statusLabel(item.status) || "Nespecificat"}
                         </span>
                         <ChevronRight size={19} className="entry-arrow" />
                       </a>
@@ -404,6 +418,7 @@ function SearchPage({ id, arg }) {
   );
 }
 function Law({ id, arg }) {
+  const [largeText, setLargeText] = useState(false);
   const path = provisionPath(id),
     date = arg || today();
   return (
@@ -423,6 +438,13 @@ function Law({ id, arg }) {
             }}
           />
         </label>
+        <button
+          type="button"
+          aria-pressed={largeText}
+          onClick={() => setLargeText(!largeText)}
+        >
+          Text mărit
+        </button>
       </div>
       <Load path={path + "?as_of=" + date}>
         {(v) => (
@@ -435,7 +457,9 @@ function Law({ id, arg }) {
                 <span>{v.version || id}</span>
               </div>
             </div>
-            <section className="law-text">
+            <section
+              className={largeText ? "law-text law-text-large" : "law-text"}
+            >
               <small>
                 {v.valid_from
                   ? "Din " + v.valid_from
@@ -472,50 +496,190 @@ function Law({ id, arg }) {
       </Load>
       <h2>Istoricul versiunilor</h2>
       <Load path={path + "/history"}>
-        {(data) => {
-          const versions = list(data);
-          return versions.length ? (
-            versions.map((v) => (
-              <a
-                className="entry"
-                key={v.version || v.valid_from}
-                href={link("law", id, v.valid_from)}
-              >
-                {v.valid_from} · {v.valid_to || "prezent"} {v.amended_by}
-                <ChevronRight />
-              </a>
-            ))
-          ) : (
-            <p>Istoricul nu este disponibil.</p>
-          );
-        }}
+        {(data) => <VersionHistory versions={list(data)} id={id} date={date} />}
       </Load>
     </>
   );
 }
+function VersionHistory({ versions, id, date }) {
+  const dated = versions
+    .filter((version) => version.valid_from)
+    .sort((a, b) => a.valid_from.localeCompare(b.valid_from));
+  const active = dated.findLastIndex(
+    (version) =>
+      version.valid_from <= date &&
+      (!version.valid_to || date < version.valid_to),
+  );
+  const [preview, setPreview] = useState(Math.max(0, active));
+  if (!dated.length) return <p>Istoricul nu este disponibil.</p>;
+  const selected = dated[preview] || dated[0];
+  return (
+    <div className="version-history">
+      {dated.length > 1 && (
+        <div className="version-picker">
+          <label>
+            Navighează între versiuni
+            <input
+              type="range"
+              min={0}
+              max={dated.length - 1}
+              value={preview}
+              aria-valuetext={selected.valid_from}
+              onChange={(event) => setPreview(Number(event.target.value))}
+            />
+          </label>
+          <a className="primary" href={link("law", id, selected.valid_from)}>
+            Deschide versiunea din {selected.valid_from}
+          </a>
+        </div>
+      )}
+      {dated.map((version, index) => (
+        <a
+          className="entry"
+          key={version.version || version.valid_from}
+          aria-current={index === active ? "date" : undefined}
+          href={link("law", id, version.valid_from)}
+        >
+          {version.valid_from} · {version.valid_to || "prezent"}{" "}
+          {version.amended_by}
+          <ChevronRight />
+        </a>
+      ))}
+    </div>
+  );
+}
+const severities = { high: "Ridicat", medium: "Mediu", low: "Scăzut" };
+const findingSource = { check: "Regulă", model: "Model" };
+const uniqueReferences = (values) => [
+  ...new Set(
+    values.filter((value) => typeof value === "string" && value.trim()),
+  ),
+];
+
+function Evidence({ value, date }) {
+  const [id, version] = value.split("@");
+  const asOf = version || date;
+  return (
+    <section className="evidence-source">
+      <Cite value={value} date={date} />
+      {asOf ? (
+        <Load path={provisionPath(id) + "?as_of=" + encode(asOf)} optional>
+          {(record) => (
+            <>
+              {record.heading && <h4>{record.heading}</h4>}
+              {record.text ? (
+                <blockquote>{record.text}</blockquote>
+              ) : (
+                <p>Text indisponibil în răspuns.</p>
+              )}
+              {record.truncated && <small>Text trunchiat de sursă.</small>}
+            </>
+          )}
+        </Load>
+      ) : (
+        <p>Data de referință este indisponibilă.</p>
+      )}
+    </section>
+  );
+}
+
+function FindingEvidence({ finding, baseDate }) {
+  const [open, setOpen] = useState(false);
+  const references = uniqueReferences([
+    finding.target,
+    ...(Array.isArray(finding.citations) ? finding.citations : []),
+  ]);
+  return (
+    <div className="evidence">
+      {references.map((value) => (
+        <Cite value={value} date={baseDate} key={value} />
+      ))}
+      <details
+        className="finding-evidence"
+        onToggle={(event) => setOpen(event.currentTarget.open)}
+      >
+        <summary>
+          Dovezi juridice{references.length > 0 && " · " + references.length}
+        </summary>
+        {open &&
+          (references.length ? (
+            references.map((value) => (
+              <Evidence value={value} date={baseDate} key={value} />
+            ))
+          ) : (
+            <p>Analiza nu a furnizat referințe.</p>
+          ))}
+      </details>
+    </div>
+  );
+}
+
 function Impact({ result, baseDate }) {
+  const [selected, setSelected] = useState("");
   const affected = result.affected;
   if (!Array.isArray(affected))
     return <p>Analiza nu include date despre dispozițiile afectate.</p>;
+  const references = uniqueReferences(affected);
+  const branches = Map.groupBy(references, (value) =>
+    value.split("/").slice(0, 2).join("/"),
+  );
   return (
-    <>
+    <section className="impact-workspace">
       <h2>Dispoziții afectate</h2>
-      {affected.length ? (
-        <p>
-          Modelul sau regulile au identificat următoarele dispoziții. Consultați
-          textele și analiza înainte de a trage concluzii.
-        </p>
-      ) : (
+      {!references.length ? (
         <p>Analiza nu a raportat dispoziții afectate.</p>
+      ) : (
+        <>
+          <p>
+            Modelul sau regulile au identificat aceste dispoziții, grupate după
+            act.
+          </p>
+          <div className="impact-root">
+            <Tree /> Revizia analizată
+          </div>
+          <ul
+            className="impact-list impact-graph"
+            aria-label="Dispoziții raportate, grupate după act"
+          >
+            {[...branches].map(([act, provisions]) => (
+              <li key={act}>
+                <details open={branches.size === 1}>
+                  <summary>
+                    {act} · {provisions.length}
+                  </summary>
+                  <ul>
+                    {provisions.map((value) => (
+                      <li key={value}>
+                        <Cite value={value} date={baseDate} />
+                        <button
+                          type="button"
+                          className="impact-evidence-button"
+                          aria-pressed={selected === value}
+                          aria-label={"Vezi dovada pentru " + value}
+                          onClick={() =>
+                            setSelected(selected === value ? "" : value)
+                          }
+                        >
+                          Dovezi
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              </li>
+            ))}
+          </ul>
+          {references.includes(selected) && (
+            <div
+              className="impact-evidence"
+              aria-label="Dovadă pentru dispoziția afectată"
+            >
+              <Evidence value={selected} date={baseDate} />
+            </div>
+          )}
+        </>
       )}
-      <ul className="impact-list">
-        {affected.map((value) => (
-          <li key={value}>
-            <Cite value={value} date={baseDate} />
-          </li>
-        ))}
-      </ul>
-    </>
+    </section>
   );
 }
 function ReviewResult({
@@ -551,40 +715,61 @@ function ReviewResult({
         {Number(latest) > Number(revision) && " · Revizie anterioară"}
       </small>
       <h2>
-        {result.risk_score != null
-          ? "Risc " + result.risk_score + "/100"
+        {Array.isArray(result.findings)
+          ? "Constatări juridice"
           : status[r.status] || "Analiză indisponibilă"}
       </h2>
-      {result.risk_score != null && (
-        <>
-          <div
-            className="risk-meter"
-            role="meter"
-            aria-label="Scor de risc"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={result.risk_score}
-          >
-            <span
-              style={{
-                width: Math.min(100, Math.max(0, result.risk_score)) + "%",
-              }}
-            />
-          </div>
-          <small>Scor de analiză, nu probabilitate sau verdict juridic.</small>
-        </>
+      {Array.isArray(result.findings) && (
+        <dl className="severity-overview">
+          {Object.entries(severities).map(([key, label]) => (
+            <div key={key}>
+              <dt>{label}</dt>
+              <dd>
+                {result.findings.filter((item) => item.severity === key).length}
+              </dd>
+            </div>
+          ))}
+        </dl>
       )}
-      <p>
-        {[
-          result.model,
-          result.mode,
-          baseDate && "Text de referință: " + baseDate,
-          result.finished_at && "Finalizat: " + result.finished_at,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      </p>
-      {!baseDate && (
+      {result.risk_score != null && (
+        <details className="score-method">
+          <summary>Risc {result.risk_score}/100 · Metoda de calcul</summary>
+          <p>
+            Scor tehnic, plafonat la 100. Baza este de 6 puncte, cu 30 pentru
+            fiecare constatare ridicată, 15 pentru una medie și 8 pentru una
+            scăzută.
+          </p>
+        </details>
+      )}
+      <details className="model-details">
+        <summary>Model și execuție</summary>
+        {DEMO && <p>Date de exemplu.</p>}
+        <dl>
+          {[
+            ["Model", result.model],
+            ["Mod", result.mode],
+            [
+              "Echipament",
+              typeof result.hardware === "string" ? result.hardware : null,
+            ],
+            ["Durată (secunde)", result.usage?.seconds],
+            ["Tokenuri de intrare", result.usage?.tokens_in],
+            ["Tokenuri de ieșire", result.usage?.tokens_out],
+            ["Apeluri de instrumente", result.usage?.tool_calls],
+            ["Finalizat", result.finished_at],
+          ]
+            .filter(([, value]) => value != null && value !== "")
+            .map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+        </dl>
+      </details>
+      {baseDate ? (
+        <p className="muted">Text de referință: {baseDate}</p>
+      ) : (
         <p className="muted">
           Data textului de referință nu este disponibilă. Referințele fără
           versiune nu sunt legate de legislația curentă.
@@ -600,26 +785,13 @@ function ReviewResult({
           <article className="finding" key={i}>
             <div className="finding-meta">
               <strong className={f.severity}>
-                {{ high: "Ridicat", medium: "Mediu", low: "Scăzut" }[
-                  f.severity
-                ] || "Severitate neraportată"}
+                {severities[f.severity] || "Severitate neraportată"}
               </strong>
-              <span>
-                {f.source === "check"
-                  ? "Regulă"
-                  : f.source === "model"
-                    ? "Model"
-                    : "Sursă nespecificată"}
-              </span>
+              <span>{findingSource[f.source] || "Sursă nespecificată"}</span>
             </div>
             <h3>{f.title}</h3>
             <p>{f.explanation}</p>
-            <div className="evidence">
-              <Cite value={f.target} date={baseDate} />
-              {(Array.isArray(f.citations) ? f.citations : []).map((c) => (
-                <Cite value={c} key={c} date={baseDate} />
-              ))}
-            </div>
+            <FindingEvidence finding={f} baseDate={baseDate} />
           </article>
         ))}
       {result.findings?.length === 0 && <p>Nu au fost raportate constatări.</p>}
@@ -684,17 +856,52 @@ function Review({ id, latest, impactOnly = false, baseDate, onResult }) {
   );
 }
 function Changes({ set }) {
+  const [stacked, setStacked] = useState(false);
+  const operations = set.ops || [];
   return (
     <>
       <h2>Modificări</h2>
-      {(set.ops || []).map((op, i) => (
-        <section key={i}>
+      {operations.length > 0 && (
+        <div className="comparison-controls">
+          <button
+            type="button"
+            aria-pressed={stacked}
+            onClick={() => setStacked(!stacked)}
+          >
+            Compară pe verticală
+          </button>
+          {operations.length > 1 && (
+            <label>
+              Sari la modificare
+              <select
+                defaultValue=""
+                onChange={(event) => {
+                  const target = document.getElementById(
+                    "change-" + event.target.value,
+                  );
+                  if (target) target.focus();
+                  event.target.value = "";
+                }}
+              >
+                <option value="">Alege dispoziția</option>
+                {operations.map((op, i) => (
+                  <option key={i} value={i}>
+                    {i + 1}. {op.target}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
+      {operations.map((op, i) => (
+        <section key={i} id={"change-" + i} tabIndex={-1}>
           {op.op === "insert" ? (
             <span className="new-unit">Dispoziție propusă · {op.target}</span>
           ) : (
             <Cite value={op.target} date={set.base_date} />
           )}
-          <div className="columns">
+          <div className={stacked ? "columns comparison-stacked" : "columns"}>
             <div>
               <small>Text la {set.base_date}</small>
               {op.op === "insert" ? (
@@ -1149,10 +1356,13 @@ function DetailContent({ record, latest, set, view, id, rev }) {
               </dd>
             </div>
           </dl>
-          <p className="muted">
-            Analiza asistată nu înlocuiește evaluarea juridică sau decizia
-            Parlamentului.
-          </p>
+          <section className="human-review">
+            <h3>Examinare umană</h3>
+            <p className="muted">
+              Analiza asistată nu înlocuiește evaluarea juridică sau decizia
+              Parlamentului.
+            </p>
+          </section>
         </aside>
       </div>
     </>
@@ -1228,6 +1438,45 @@ function Editor({ id, arg, view, source, token }) {
   );
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [fileName, setFileName] = useState("");
+  const [fileError, setFileError] = useState("");
+  const [reading, setReading] = useState(false);
+  async function importText(event) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    setFileError("");
+    setReading(true);
+    try {
+      if (!file.name.toLowerCase().endsWith(".txt") || file.size > 256 * 1024)
+        throw new Error("Alegeți un fișier .txt de cel mult 256 KB.");
+      const text = new TextDecoder("utf-8", { fatal: true })
+        .decode(await file.arrayBuffer())
+        .trim();
+      if (!text || text.includes("\0"))
+        throw new Error("Fișierul nu conține text utilizabil.");
+      const firstEdit = draft.edits[0];
+      const emptyDraft =
+        draft.edits.length === 1 &&
+        firstEdit.action === "edit" &&
+        !firstEdit.text;
+      update({
+        edits: emptyDraft
+          ? [{ ...firstEdit, text }]
+          : [...draft.edits, { ...blank(), text }],
+      });
+      setFileName(file.name);
+    } catch (error) {
+      setFileError(
+        error instanceof TypeError
+          ? "Fișierul trebuie să conțină text UTF-8."
+          : error.message,
+      );
+    } finally {
+      setReading(false);
+    }
+  }
   function update(patch) {
     const next = { ...draft, ...patch };
     try {
@@ -1286,7 +1535,7 @@ function Editor({ id, arg, view, source, token }) {
     <>
       <h1>{revise ? "Revizie nouă" : "Propunere nouă"}</h1>
       <form onSubmit={publish}>
-        <fieldset disabled={busy}>
+        <fieldset disabled={busy || reading}>
           <label>
             Titlu
             <input
@@ -1295,6 +1544,24 @@ function Editor({ id, arg, view, source, token }) {
               onChange={(e) => update({ title: e.target.value })}
             />
           </label>
+          {!revise && !source && (
+            <div className="draft-import">
+              <label>
+                Importă textul unei modificări
+                <input
+                  type="file"
+                  accept=".txt,text/plain"
+                  onChange={importText}
+                />
+              </label>
+              <p>
+                Fișier .txt în format UTF-8. După import, indică dispoziția
+                vizată și verifică textul.
+              </p>
+              {fileName && <p role="status">Text importat din {fileName}.</p>}
+              {fileError && <p role="alert">{fileError}</p>}
+            </div>
+          )}
           <label>
             Scop (opțional)
             <textarea
@@ -1427,6 +1694,133 @@ function Editor({ id, arg, view, source, token }) {
     </>
   );
 }
+function CommandSearch() {
+  const dialog = useRef(null);
+  const trigger = useRef(null);
+  const term = useRef(null);
+  function open() {
+    if (!dialog.current.open) dialog.current.showModal();
+    term.current.focus();
+  }
+  useEffect(() => {
+    function onKey(event) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        open();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  return (
+    <>
+      <button
+        type="button"
+        ref={trigger}
+        className="member-link command-trigger"
+        aria-label="Căutare globală"
+        title="Căutare · Ctrl/⌘ K"
+        onClick={open}
+      >
+        <Search size={18} />
+      </button>
+      {createPortal(
+        <dialog
+          className="command-dialog"
+          ref={dialog}
+          aria-labelledby="command-title"
+          onClose={() => trigger.current.focus()}
+        >
+          <div className="command-heading">
+            <h2 id="command-title">Căutare globală</h2>
+            <button type="button" onClick={() => dialog.current.close()}>
+              Închide
+            </button>
+          </div>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const query = term.current.value.trim();
+              if (!query) return;
+              const scope = event.currentTarget.elements.scope.value;
+              location.hash =
+                scope === "search"
+                  ? link("search", query)
+                  : "#bills?q=" + encode(query);
+              dialog.current.close();
+            }}
+          >
+            <label>
+              Termen sau număr
+              <input ref={term} type="search" required />
+            </label>
+            <label>
+              Registru
+              <select name="scope">
+                <option value="search">Legislație</option>
+                <option value="bills">
+                  Proiecte parlamentare · prima pagină
+                </option>
+              </select>
+            </label>
+            <button className="primary">Caută</button>
+          </form>
+        </dialog>,
+        document.body,
+      )}
+    </>
+  );
+}
+function SystemStatus() {
+  const [open, setOpen] = useState(false);
+  return (
+    <details
+      className="system-status"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary>Sistem</summary>
+      <div className="system-panel">
+        <strong>Disponibilitatea sistemului</strong>
+        {DEMO ? (
+          <p>Mod demonstrativ · date de exemplu.</p>
+        ) : !API_ORIGIN ? (
+          <p>Export static · API neconfigurat.</p>
+        ) : (
+          open && (
+            <Load
+              path="/health"
+              fallback={() => <p role="status">API indisponibil.</p>}
+            >
+              {(health) => (
+                <dl>
+                  {[
+                    ["API", health.status],
+                    ["Bază de date", health.db],
+                    ["Serviciu model", health.model_endpoint],
+                  ].map(([label, value]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>
+                        {typeof value === "boolean"
+                          ? value
+                            ? "Disponibil"
+                            : "Indisponibil"
+                          : typeof value === "string" &&
+                              /^[a-z_ -]+$/i.test(value)
+                            ? value
+                            : "Neraportat"}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </Load>
+          )
+        )}
+      </div>
+    </details>
+  );
+}
 function App() {
   const [hash, setHash] = useState(location.hash);
   const [token, setToken] = useState("");
@@ -1447,9 +1841,12 @@ function App() {
     window.addEventListener("hashchange", navigate);
     return () => window.removeEventListener("hashchange", navigate);
   }, []);
+  const registerQuery = hash.startsWith("#bills?") ? hash.slice(7) : "";
   let parts;
   try {
-    parts = hash.slice(1).split("/").map(decodeURIComponent);
+    parts = (registerQuery ? "bills" : hash.slice(1))
+      .split("/")
+      .map(decodeURIComponent);
   } catch {
     parts = [];
   }
@@ -1519,18 +1916,16 @@ function App() {
         );
       default:
         return (
-          <Register id={id} view={view === "proposals" ? view : "bills"} />
+          <Register
+            id={id}
+            view={view === "proposals" ? view : "bills"}
+            initialTerm={new URLSearchParams(registerQuery).get("q") || ""}
+          />
         );
     }
   }
   const active = ["search", "law"].includes(view) ? "laws" : "proposals";
   const fullBleed = ["", "bills", "proposals", "search"].includes(view);
-  const formattedDate = new Date().toLocaleDateString("ro-MD", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "Europe/Chisinau",
-  });
   return (
     <>
       <a
@@ -1564,13 +1959,16 @@ function App() {
             href="#bills"
             aria-label="Coliziune, pagina principală"
           >
+            <Tree />
             COLIZIUNE
           </a>
           <div className="header-right">
-            <span className="edition">
-              {DEMO ? "Demo" : API_ORIGIN ? "Acces public" : "Export static"}{" "}
-              <span className="edition-date">· {formattedDate}</span>
-            </span>
+            <CommandSearch />
+            <a className="header-create" href="#edit" aria-label="Proiect nou">
+              <Plus size={16} />
+              <span>Proiect nou</span>
+            </a>
+            <SystemStatus />
             {token ? (
               <button
                 className="member-link"

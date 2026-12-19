@@ -414,3 +414,82 @@ test("refreshing a queued analysis updates the detail summary without reloading 
   assert.match(doc.querySelector(".detail-summary").textContent, /Analizat/);
   assert.equal(w.location.hash, "#proposal/manual-demo/2");
 });
+
+test("command search opens by keyboard and filters the parliamentary register", async (t) => {
+  const { w, doc, wait } = await mount(t);
+  await wait(/Codul fiscal/);
+  // jsdom exposes the dialog element without its modal methods.
+  w.HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  w.HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  w.dispatchEvent(new w.KeyboardEvent("keydown", { key: "k", ctrlKey: true }));
+  const dialog = doc.querySelector("dialog");
+  assert.equal(dialog.open, true);
+  const term = dialog.querySelector('input[type="search"]');
+  assert.equal(doc.activeElement, term);
+  term.value = "nimic de găsit";
+  dialog.querySelector('select[name="scope"]').value = "bills";
+  dialog.querySelector("form").requestSubmit();
+  await wait(/Niciun rezultat/);
+  assert.equal(dialog.open, false);
+  assert.equal(
+    doc.querySelector("main input[type=search]").value,
+    "nimic de găsit",
+  );
+});
+
+test("findings open evidence at the cited version and offer the score method", async (t) => {
+  const { w, doc, wait } = await mount(t);
+  w.location.hash = "#review/demo/2";
+  await wait(/Constatări juridice/);
+  assert.match(
+    doc.querySelector(".score-method summary").textContent,
+    /Metoda de calcul/,
+  );
+  assert.deepEqual(
+    [...doc.querySelectorAll(".severity-overview dd")].map(
+      (count) => count.textContent,
+    ),
+    ["1", "0", "0"],
+  );
+  const evidence = doc.querySelector(".finding-evidence");
+  assert.equal(evidence.querySelector("blockquote"), null);
+  evidence.querySelector("summary").click();
+  await wait(/Fragment din exemplul de contract/);
+  assert.match(
+    evidence.querySelector('a[href$="/2009-04-14"]').textContent,
+    /@2009-04-14/,
+  );
+  const cited = evidence
+    .querySelector('a[href$="/2009-04-14"]')
+    .closest("section");
+  assert.match(cited.querySelector("blockquote").textContent, /gravă/);
+});
+
+test("draft import adds UTF-8 text for review without publishing", async (t) => {
+  const { w, doc, wait, posts } = await mount(t, "https://api.example.org");
+  w.TextDecoder = TextDecoder;
+  w.location.hash = "#edit";
+  await wait(/Importă textul unei modificări/);
+  const file = doc.querySelector('input[type="file"]');
+  const text = new TextEncoder().encode("Text propus pentru dispoziție.");
+  Object.defineProperty(file, "files", {
+    value: [
+      {
+        name: "propunere.txt",
+        size: text.length,
+        arrayBuffer: async () => text.buffer,
+      },
+    ],
+  });
+  file.dispatchEvent(new w.Event("change", { bubbles: true }));
+  await wait(/Text importat din propunere.txt/);
+  assert.equal(
+    doc.querySelectorAll("textarea")[1].value,
+    "Text propus pentru dispoziție.",
+  );
+  assert.deepEqual(posts, []);
+});

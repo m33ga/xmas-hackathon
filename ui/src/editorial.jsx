@@ -100,9 +100,18 @@ export function Watermark() {
       frame = window.requestAnimationFrame(() => {
         frame = undefined;
         if (ref.current)
-          ref.current.style.transform = motion?.matches
-            ? ""
-            : `translateY(${Math.min(window.scrollY * 0.13, 160)}px) rotate(${Math.min(window.scrollY * 0.008, 8)}deg)`;
+          if (motion?.matches) {
+            ref.current.style.transform = "";
+            ref.current.style.removeProperty("--tree-visibility");
+          } else {
+            const range = Math.max(window.innerHeight, 1);
+            const progress = Math.min(window.scrollY / range, 1);
+            ref.current.style.transform = `translateY(${progress * 80}px) scale(${1 + progress * 0.12})`;
+            ref.current.style.setProperty(
+              "--tree-visibility",
+              String(1 - progress),
+            );
+          }
       });
     };
     if (!window.requestAnimationFrame) return;
@@ -162,6 +171,11 @@ export function Hero({ laws = false }) {
             </>
           )}
         </h1>
+        {!laws && (
+          <a className="hero-action primary" href="#edit">
+            Analizează un proiect
+          </a>
+        )}
         <div className="hero-footer">
           <div className="hero-controls">
             <button
