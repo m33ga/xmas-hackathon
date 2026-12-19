@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from coliziune.contracts import ChangeSet, CitingHit, ProvisionView, SearchHit
+from coliziune.contracts import ApplyResult, ChangeSet, CitingHit, Finding, ProvisionView, SearchHit
 from tests.tools.record_responses import CHANGE_SETS, RECORDINGS, planned_calls, recordings
 
 RERUN = "run `uv run python -m tests.tools.record_responses`"
@@ -13,6 +13,8 @@ RESULT_MODELS = {
     "who_cites": CitingHit,
     "search_text": SearchHit,
     "search_semantic": SearchHit,
+    "apply_change_set": ApplyResult,
+    "run_checks": Finding,
 }
 
 

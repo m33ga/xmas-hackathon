@@ -126,6 +126,25 @@
           "score": 0.5535
         }
       ]
+    },
+    {
+      "tool": "apply_change_set",
+      "arguments": {
+        "id": "manual-5b1c2f3a-8d4e-4c6b-9a7f-0e1d2c3b4a51",
+        "provision_id": "md/cp/art-326/alin-1"
+      },
+      "result": {
+        "before": "(1) Primirea sau extorcarea de bani, titluri de valoare, alte bunuri sau avantaje patrimoniale, acceptarea de servicii, bunuri sau avantaje, personal sau prin mijlocitor, pentru sine sau pentru o altă persoană, săvîrșite intenționat de către o persoană care are influență sau care susține că are influență asupra unui funcționar, în scopul de a-l face să îndeplinească ori să nu îndeplinească acțiuni ce intră în obligațiile lui de serviciu, indiferent dacă asemenea acțiuni au fost sau nu săvîrșite,\nse pedepsesc cu amendă în mărime de la 500 la 1.500 unități convenționale sau cu închisoare de pînă la 3 ani.",
+        "after": "(1) Pretinderea, acceptarea sau primirea, personal sau prin mijlocitor, de bani, titluri de valoare, servicii, privilegii, alte bunuri sau avantaje, pentru sine sau pentru o altă persoană, de către o persoană care are influență sau care susține că are influență asupra unei persoane publice, persoane cu funcție de demnitate publică, persoane publice străine, funcționar internațional, pentru a-l face să îndeplinească sau nu ori să întârzie sau să grăbească îndeplinirea unei acțiuni în exercitarea funcției sale, indiferent dacă asemenea acțiuni au fost sau nu săvârșite,\nse pedepsește cu amendă în mărime de la 2000 la 3000 de unități convenționale sau cu închisoare de până la 5 ani.",
+        "truncated": false
+      }
+    },
+    {
+      "tool": "run_checks",
+      "arguments": {
+        "change_set_id": "manual-5b1c2f3a-8d4e-4c6b-9a7f-0e1d2c3b4a51"
+      },
+      "result": []
     }
   ]
 }
