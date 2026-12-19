@@ -9,6 +9,7 @@ from typing import Any
 
 import psycopg
 import pytest
+from psycopg.types.json import Jsonb
 from pydantic_ai.mcp import MCPToolset
 
 from coliziune.contracts import ChangeSet, ProvisionId
@@ -16,6 +17,7 @@ from coliziune.db import apply_migrations, connect
 from coliziune.embeddings import EmbeddingError, as_pgvector
 from coliziune.harness.prompts import citation
 from coliziune.harness.retrieval import parse_hits, queries
+from coliziune.tools.checks.run import run_checks
 from coliziune.tools.citing import who_cites
 from coliziune.tools.errors import ProvisionNotFound, SearchUnavailable
 from coliziune.tools.lookup import get_provision
@@ -247,3 +249,31 @@ def test_postgres_server_answers_over_mcp(conn: psycopg.Connection):
 
     assert provision["text"] == "c) 15 ani de la săvîrșirea unei infracțiuni grave;"
     assert parse_hits(similar)[0].id.startswith("md/cp/art-95/")
+
+
+def test_change_sets_and_checks_from_the_change_set_table(conn: psycopg.Connection):
+    change_set = ChangeSet.model_validate_json(PENALTY_CUT.read_text(encoding="utf-8"))
+    harsher = change_set.model_copy(
+        update={
+            "revision": 2,
+            "ops": [
+                change_set.ops[0].model_copy(
+                    update={"op": "substitute", "find": "pînă la 3 ani", "text": "pînă la 7 ani"}
+                )
+            ],
+        }
+    )
+    with conn.transaction(force_rollback=True):
+        for revision in (change_set, harsher):
+            conn.execute(
+                "insert into change_set (id, revision, body, created_at) values (%s, %s, %s, now())",
+                (revision.id, revision.revision, Jsonb(revision.model_dump(mode="json"))),
+            )
+        store = PostgresStore(conn)
+
+        assert store.change_set(change_set.id) == harsher
+        assert store.change_set(change_set.id, 1) == change_set
+        assert store.change_set("manual-none") is None
+        kinds = [finding.kind for finding in run_checks(store, change_set.id)]
+
+    assert kinds == ["category_change", "limitation_change"]

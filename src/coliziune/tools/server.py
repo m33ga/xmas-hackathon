@@ -15,12 +15,27 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import ValidationError
 
-from coliziune.contracts import DEFAULT_MAX_CHARS, CitingHit, ProvisionView, SearchHit
+from coliziune.contracts import (
+    DEFAULT_MAX_CHARS,
+    ApplyResult,
+    ChangeSet,
+    CitingHit,
+    Finding,
+    ProvisionView,
+    SearchHit,
+)
 from coliziune.embeddings import Embedder
-from coliziune.tools import citing, lookup, search
-from coliziune.tools.errors import ProvisionNotFound, SearchUnavailable
+from coliziune.tools import changes, citing, lookup, search
+from coliziune.tools.checks.run import run_checks as checks_on
+from coliziune.tools.errors import ChangeSetNotFound, ProvisionNotFound, SearchUnavailable
 from coliziune.tools.postgres import PostgresStore
-from coliziune.tools.store import FIXTURE_CORPUS_PATH, Store, load_sql_fixture
+from coliziune.tools.store import (
+    FIXTURE_CHANGE_SETS_PATH,
+    FIXTURE_CORPUS_PATH,
+    Store,
+    load_change_sets,
+    load_sql_fixture,
+)
 
 SERVER_NAME = "coliziune-tools"
 INSTRUCTIONS = (
@@ -67,6 +82,27 @@ def build_server(store: Store, name: str = SERVER_NAME) -> MCPServer:
         with _tool_errors():
             return search.search_semantic(store, query, act, as_of, limit)
 
+    @server.tool()
+    def get_change_set(id: str, revision: int | None = None) -> ChangeSet:
+        """A stored change set (contract 4): its base date and its amendment operations. Latest revision
+        unless `revision` is given."""
+        with _tool_errors():
+            return changes.get_change_set(store, id, revision)
+
+    @server.tool()
+    def apply_change_set(id: str, provision_id: str, max_chars: int = DEFAULT_MAX_CHARS) -> ApplyResult:
+        """The text of one target of the change set on its base date (`before`) and after its operations
+        (`after`). `before` is null for a new unit; `after` is empty for a repealed one."""
+        with _tool_errors():
+            return changes.apply_change_set(store, id, provision_id, max_chars)
+
+    @server.tool()
+    def run_checks(change_set_id: str) -> list[Finding]:
+        """Rule-based findings on the change set (contract 6): offence category (art. 16) and limitation
+        period (art. 60) changes, each citing the provisions it rests on."""
+        with _tool_errors():
+            return checks_on(store, change_set_id)
+
     return server
 
 
@@ -76,9 +112,13 @@ def postgres_server(conn: psycopg.Connection, embedder: Embedder | None = None) 
     return build_server(PostgresStore(conn, embedder))
 
 
-def fake_server(corpus: Path = FIXTURE_CORPUS_PATH) -> MCPServer:
-    """The tool server over a corpus SQL fixture held in memory."""
-    return build_server(load_sql_fixture(corpus), name=f"{SERVER_NAME}-fake")
+def fake_server(
+    corpus: Path = FIXTURE_CORPUS_PATH, change_sets: Path = FIXTURE_CHANGE_SETS_PATH
+) -> MCPServer:
+    """The tool server over a corpus SQL fixture and change set fixtures, held in memory."""
+    store = load_sql_fixture(corpus)
+    store.change_sets = load_change_sets(change_sets) if change_sets.is_dir() else {}
+    return build_server(store, name=f"{SERVER_NAME}-fake")
 
 
 @contextmanager
@@ -92,5 +132,5 @@ def _tool_errors() -> Iterator[None]:
         yield
     except ValidationError:
         raise
-    except (ProvisionNotFound, SearchUnavailable, ValueError) as error:
+    except (ChangeSetNotFound, ProvisionNotFound, SearchUnavailable, ValueError) as error:
         raise ToolError(str(error)) from error
