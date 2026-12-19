@@ -99,7 +99,14 @@ uv run coliziune ops check         # db, model, tools, embeddings: exits 1 and s
 
 `ops bootstrap` does not fetch the years in between (no historic backfill): the corpus is the 2009 republication plus the amending laws that are stored, and from then on `ops daily` (`config/schedule.yaml`) fetches every new issue, rebuilds and indexes the corpus, syncs bills, queues and runs their reviews and writes the static export.
 
-A full history (every law since 2009, for a consolidated text with all amendments) is a separate, optional download: `uv run coliziune gazette sync --laws-only --since 2009-04-15`, then `uv run coliziune corpus rebuild --act cp` and `uv run coliziune corpus index --changed-only`. Measured on the reference PC, one year (2024: 177 issues listed, 83 PDFs) took 26 minutes and 0.4 GB, so all years since 2009 take about 8 hours and 7 GB. Stop it any time; run it again to continue.
+The history of the Criminal Code (every law that amended it since 2009, so the corpus holds today's text and not only the 2009 one) is a separate, optional step:
+
+```
+uv run coliziune ops backfill --dry-run    # the steps it will run
+uv run coliziune ops backfill              # then corpus rebuild and index
+```
+
+It does not download every gazette issue: the laws up to 2019 come from the old State Register's list of the Code's amendments (`config/backfill/cp.yaml`, 83 acts in 68 issues), so only those issues are fetched (on the reference PC 18 minutes and 0.5 GB). After 2019 there is no such list, so `--gap` (on by default) fetches every issue that holds a law from 2019-01-12 up to the oldest stored issue: about 26 minutes and 0.4 GB per year. `--no-gap` skips it. Safe to stop and run again.
 
 Rag and harness modes need the MCP tool server at `TOOLS_URL` (`.env`), over the corpus in Postgres:
 

@@ -463,6 +463,7 @@ One entry point, `coliziune`, with a group per workstream. The scheduler only ca
 | `coliziune ops export [--out data/export]`, `coliziune ops runs` | Workstream 4 |
 | `coliziune ops tunnel [--port 8000] [--domain D]` (ngrok in front of the API, until Ctrl+C) | Workstream 4 |
 | `coliziune ops bootstrap` (once on a fresh machine, steps in `config/bootstrap.yaml`) | Workstream 4 |
+| `coliziune ops backfill [--no-gap] [--dry-run]` (the gazette issues of the laws that amended the Code since 2009, steps logged like `ops daily`) | Workstream 4 |
 | `coliziune ops check [db] [model] [tools] [embeddings]` (exits 1 if one does not answer) | Workstream 4 |
 | `coliziune ops up [--worker] [--tunnel]` (tool server, API, worker, tunnel; Ctrl+C stops all) | Workstream 4 |
 | `coliziune ops seed-demo [--rotate-tokens]` (demo members and proposals, idempotent) | Workstream 4 |
