@@ -1,16 +1,15 @@
 import { createRoot } from "react-dom/client";
 import { useState, useEffect, useMemo } from "react";
 import {
-  TreeDeciduous,
   ArrowUpRight,
   Search,
   UserRound,
   ChevronRight,
   Plus,
   Trash2,
-  LibraryBig,
 } from "lucide-react";
 import { client, encode, list, provisionPath } from "./api.js";
+import { Hero, Watermark, PhotoCredits } from "./editorial.jsx";
 import "./style.css";
 
 const today = () =>
@@ -27,17 +26,20 @@ const status = {
   running: "În analiză",
   failed: "Analiză eșuată",
   done: "Analizat",
+  reviewable: "Pregătit pentru analiză",
+  not_reviewable: "Nu poate fi analizat automat",
 };
-function Load({ path, children, optional = false }) {
+const statusLabel = (value) => status[value] || value || "";
+function Load({ path, children, optional = false, fallback }) {
   const [state, set] = useState({});
   const [retry, again] = useState(0);
   useEffect(() => {
     let active = true;
     set({});
     api
-      .read(path)
-      .then((data) => {
-        if (active) set({ data, path });
+      .readWithSource(path)
+      .then(({ data, source, exportedAt }) => {
+        if (active) set({ data, path, source, exportedAt });
       })
       .catch((error) => {
         if (active) set({ error, path });
@@ -47,6 +49,7 @@ function Load({ path, children, optional = false }) {
     };
   }, [path, retry]);
   if (state.path !== path) return <p role="status">Se încarcă…</p>;
+  if (state.error && fallback) return fallback();
   if (state.error)
     return optional ? (
       <small>Indisponibil</small>
@@ -56,13 +59,42 @@ function Load({ path, children, optional = false }) {
         <button onClick={() => again(retry + 1)}>Reîncearcă</button>
       </p>
     );
-  return children(state.data);
+  if (state.data == null)
+    return (
+      <p role="alert">
+        Date indisponibile.{" "}
+        <button onClick={() => again(retry + 1)}>Reîncearcă</button>
+      </p>
+    );
+  return (
+    <>
+      {!DEMO && state.source === "snapshot" && (
+        <p className="source-note" role="status">
+          Export static{state.exportedAt ? " · " + state.exportedAt : ""}
+        </p>
+      )}
+      {children(state.data, () => again((n) => n + 1), {
+        source: state.source,
+        exportedAt: state.exportedAt,
+      })}
+    </>
+  );
 }
 let api;
 function Cite({ value, date }) {
+  if (typeof value !== "string" || !value.trim()) return null;
   const [id, version] = value.split("@");
+  if (!version && !date)
+    return (
+      <span
+        className="citation-unavailable"
+        title="Data versiunii nu este disponibilă"
+      >
+        {value}
+      </span>
+    );
   return (
-    <a className="cite" href={link("law", id, version || date || today())}>
+    <a className="cite" href={link("law", id, version || date)}>
       {value}
       <ArrowUpRight size={14} />
     </a>
@@ -72,92 +104,235 @@ function Register({ view, id }) {
   const bills = view === "bills",
     page = Number(id) || 1;
   const [term, set] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [sort, setSort] = useState("source");
+  const [workflow, setWorkflow] = useState("");
+  const hasReview = (item) =>
+    Boolean(item.latest_review || item.reviews?.length);
+  const formatDate = (value) =>
+    /^\d{4}-\d{2}-\d{2}$/.test(value || "")
+      ? new Date(value + "T12:00:00").toLocaleDateString("ro-MD", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        })
+      : value || null;
   return (
     <>
-      <div className="row">
-        <h1>{labels[view]}</h1>
-        {!bills && (
-          <a className="primary" href="#edit">
-            <Plus />
-            Propunere nouă
-          </a>
-        )}
-      </div>
-      <label className="filter">
-        <Search />
-        <input
-          type="search"
-          placeholder="Filtrează pagina după titlu sau număr"
-          aria-label="Filtrează pagina"
-          value={term}
-          onChange={(e) => set(e.target.value)}
-        />
-      </label>
-      <Load path={"/" + view + "?page=" + page}>
-        {(data) => {
-          const rows = list(data).filter((item) =>
-            [item.title, item.registration_number]
-              .join(" ")
-              .toLocaleLowerCase("ro")
-              .includes(term.toLocaleLowerCase("ro")),
-          );
-          return (
-            <>
-              <section className="register">
-                <div className="row">
-                  <strong>
-                    {bills ? "Dosar parlamentar" : "Propunere publică"}
-                  </strong>
-                  <small>{rows.length} rezultate</small>
+      <Hero />
+      <div className="content-shell register-shell">
+        <Watermark />
+        <div className="register-context">
+          <div className="register-switch" aria-label="Tipul dosarelor">
+            <a href="#bills" aria-current={bills ? "page" : undefined}>
+              Proiecte parlamentare
+            </a>
+            <a href="#proposals" aria-current={!bills ? "page" : undefined}>
+              Propuneri publice
+            </a>
+          </div>
+          {!bills && (
+            <a className="primary" href="#edit">
+              <Plus size={16} /> Propunere nouă
+            </a>
+          )}
+        </div>
+        <Load path={"/" + view + "?page=" + page}>
+          {(data) => {
+            const items = list(data);
+            const workflows = [
+              ...new Set(items.map((item) => item.status).filter(Boolean)),
+            ];
+            const filters = [
+              ["all", "Toate", items.length],
+              ["reviewed", "Cu solicitări", items.filter(hasReview).length],
+              [
+                "unreviewed",
+                "Fără solicitări",
+                items.filter((item) => !hasReview(item)).length,
+              ],
+            ];
+            const rows = items.filter(
+              (item) =>
+                (!workflow || item.status === workflow) &&
+                (filter === "all" ||
+                  (filter === "reviewed"
+                    ? hasReview(item)
+                    : !hasReview(item))) &&
+                [
+                  item.title,
+                  item.registration_number,
+                  item.author_name,
+                  item.author,
+                  item.origin?.author,
+                ]
+                  .join(" ")
+                  .toLocaleLowerCase("ro")
+                  .includes(term.toLocaleLowerCase("ro")),
+            );
+            if (sort === "title")
+              rows.sort((a, b) =>
+                (a.title || "").localeCompare(b.title || "", "ro"),
+              );
+            if (sort === "risk")
+              rows.sort(
+                (a, b) =>
+                  (b.latest_review?.risk_score ?? -1) -
+                  (a.latest_review?.risk_score ?? -1),
+              );
+            return (
+              <>
+                <div className="register-toolbar">
+                  <div className="register-filters" aria-label="Filtru analiză">
+                    {filters.map(([key, label, count]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={filter === key}
+                        onClick={() => setFilter(key)}
+                      >
+                        {label} <span>{count}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="register-tools">
+                    <label className="filter">
+                      <Search size={17} />
+                      <input
+                        type="search"
+                        placeholder="Caută în registru"
+                        aria-label="Filtrează pagina"
+                        value={term}
+                        onChange={(e) => set(e.target.value)}
+                      />
+                    </label>
+                    <label className="sort-label">
+                      <span className="sr-only">Sortează</span>
+                      <select
+                        value={sort}
+                        onChange={(e) => setSort(e.target.value)}
+                      >
+                        <option value="source">Ordinea registrului</option>
+                        <option value="title">Titlu A-Z</option>
+                        <option value="risk">Risc descrescător</option>
+                      </select>
+                    </label>
+                    {workflows.length > 0 && (
+                      <label className="sort-label">
+                        <span className="sr-only">Stadiu</span>
+                        <select
+                          aria-label="Stadiu"
+                          value={workflow}
+                          onChange={(e) => setWorkflow(e.target.value)}
+                        >
+                          <option value="">Toate stadiile</option>
+                          {workflows.map((value) => (
+                            <option key={value} value={value}>
+                              {statusLabel(value)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </div>
                 </div>
-                {rows.map((item) => (
-                  <a
-                    className="entry"
-                    key={item.id}
-                    href={link(bills ? "bill" : "proposal", item.id)}
-                  >
-                    <span>
-                      <small>
-                        {bills
-                          ? "Nr. " +
-                            item.registration_number +
-                            " · " +
-                            item.registered_on
-                          : (item.author_name ||
-                              item.author ||
-                              item.origin?.author) +
-                            " · Revizia " +
-                            item.revision}
-                      </small>
-                      <h2>{item.title}</h2>
-                    </span>
-                    <span className="tag">
-                      {item.status ||
-                        status[item.latest_review?.status] ||
-                        "Publicată"}
-                    </span>
-                    <span>
-                      {item.latest_review?.risk_score != null
-                        ? "Risc " + item.latest_review.risk_score + "/100"
-                        : ""}
-                    </span>
-                    <ChevronRight />
-                  </a>
-                ))}
-                {!rows.length && <p>Niciun rezultat.</p>}
-              </section>
-              <div className="row">
-                {page > 1 && (
-                  <a href={link(view, page - 1)}>Pagina precedentă</a>
-                )}
-                {(data.has_next || data.next_page || data.pages > page) && (
-                  <a href={link(view, page + 1)}>Pagina următoare</a>
-                )}
-              </div>
-            </>
-          );
-        }}
-      </Load>
+                <section
+                  className="register"
+                  aria-label={
+                    bills ? "Proiecte parlamentare" : "Propuneri publice"
+                  }
+                >
+                  <p className="results-count" role="status">
+                    {rows.length} {rows.length === 1 ? "rezultat" : "rezultate"}{" "}
+                    · Pagina {page}
+                  </p>
+                  {rows.map((item) => {
+                    const review = item.latest_review;
+                    const risk = review?.risk_score;
+                    return (
+                      <a
+                        className="entry register-entry"
+                        key={item.id}
+                        href={link(bills ? "bill" : "proposal", item.id)}
+                      >
+                        <span className="entry-number">
+                          {bills && item.registration_number != null
+                            ? "Nr. " + item.registration_number
+                            : item.revision != null
+                              ? "Rev. " + item.revision
+                              : ""}
+                        </span>
+                        <div className="entry-main">
+                          <h2>{item.title || "Titlu indisponibil"}</h2>
+                          <small>
+                            {[
+                              bills
+                                ? formatDate(item.registered_on)
+                                : item.author_name ||
+                                  (item.author || item.origin?.author
+                                    ? "ID autor: " +
+                                      (item.author || item.origin?.author)
+                                    : ""),
+                              statusLabel(item.status) ||
+                                status[review?.status],
+                            ]
+                              .filter(Boolean)
+                              .join(" · ") || "Detalii în dosar"}
+                          </small>
+                        </div>
+                        <span
+                          className={"tag " + (risk != null ? "risk-tag" : "")}
+                        >
+                          {risk != null
+                            ? "Risc " + risk + "/100"
+                            : review?.status
+                              ? statusLabel(review.status)
+                              : hasReview(item)
+                                ? "Analize în dosar"
+                                : "Fără analiză"}
+                        </span>
+                        <ChevronRight size={19} className="entry-arrow" />
+                      </a>
+                    );
+                  })}
+                  {!rows.length && (
+                    <div className="empty-state">
+                      <h2>Niciun rezultat</h2>
+                      <p>
+                        {items.length
+                          ? "Încearcă alt termen sau filtru."
+                          : "Registrul nu conține înregistrări pe această pagină."}
+                      </p>
+                      {items.length > 0 && (
+                        <button
+                          onClick={() => {
+                            set("");
+                            setFilter("all");
+                            setWorkflow("");
+                          }}
+                        >
+                          Resetează filtrele
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </section>
+                <div className="row pagination">
+                  {page > 1 && (
+                    <a href={link(view, page - 1)}>← Pagina precedentă</a>
+                  )}
+                  {(data?.has_next ||
+                    data?.next_page ||
+                    data?.pages > page) && (
+                    <a href={link(view, page + 1)}>Pagina următoare →</a>
+                  )}
+                </div>
+              </>
+            );
+          }}
+        </Load>
+        <PhotoCredits />
+      </div>
     </>
   );
 }
@@ -165,160 +340,344 @@ function SearchPage({ id, arg }) {
   const [date, mode] = (arg || today() + "|text").split("|");
   return (
     <>
-      <h1>Caută în legislație</h1>
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = e.target.elements;
-          location.hash = link(
-            "search",
-            f.term.value.trim(),
-            f.date.value + "|" + f.mode.value,
-          );
-        }}
-      >
-        <label className="grow">
-          Cuvinte sau articol
-          <input required name="term" defaultValue={id} />
-        </label>
-        <label>
-          În vigoare la
-          <input name="date" type="date" required defaultValue={date} />
-        </label>
-        <label>
-          Mod
-          <select name="mode" defaultValue={mode}>
-            <option value="text">Text</option>
-            <option value="semantic" disabled={!API_ORIGIN}>
-              Semantic
-            </option>
-          </select>
-        </label>
-        <button className="primary">
-          <Search />
-          Caută
-        </button>
-      </form>
-      {id && (
-        <Load
-          path={"/search?q=" + encode(id) + "&mode=" + mode + "&as_of=" + date}
+      <Hero laws />
+      <div className="content-shell search-shell">
+        <Watermark />
+        <form
+          className="row"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = e.target.elements;
+            location.hash = link(
+              "search",
+              f.term.value.trim(),
+              f.date.value + "|" + f.mode.value,
+            );
+          }}
         >
-          {(data) =>
-            list(data).length ? (
-              list(data).map((hit) => (
-                <section key={hit.version || hit.id}>
-                  <Cite value={hit.version || hit.id} date={date} />
-                  <h2>{hit.heading}</h2>
-                  <p>{hit.snippet}</p>
-                </section>
-              ))
-            ) : (
-              <p>Niciun articol găsit.</p>
-            )
-          }
-        </Load>
-      )}
+          <label className="grow">
+            Cuvinte sau articol
+            <input required name="term" defaultValue={id} />
+          </label>
+          <label>
+            În vigoare la
+            <input name="date" type="date" required defaultValue={date} />
+          </label>
+          <label>
+            Mod
+            <select name="mode" defaultValue={mode}>
+              <option value="text">Text</option>
+              <option value="semantic" disabled={!API_ORIGIN}>
+                Semantic
+              </option>
+            </select>
+          </label>
+          <button className="primary">
+            <Search />
+            Caută
+          </button>
+        </form>
+        {id && (
+          <Load
+            path={
+              "/search?q=" + encode(id) + "&mode=" + mode + "&as_of=" + date
+            }
+          >
+            {(data) =>
+              list(data).length ? (
+                list(data).map((hit) => (
+                  <section key={hit.version || hit.id}>
+                    <Cite value={hit.version || hit.id} date={date} />
+                    {hit.heading && <h2>{hit.heading}</h2>}
+                    <p>{hit.snippet}</p>
+                  </section>
+                ))
+              ) : (
+                <p>Niciun articol găsit.</p>
+              )
+            }
+          </Load>
+        )}
+        <PhotoCredits />
+      </div>
     </>
   );
 }
 function Law({ id, arg }) {
-  const path = provisionPath(id);
-  const date = arg || today();
+  const path = provisionPath(id),
+    date = arg || today();
   return (
     <>
-      <a href="#search">← Căutare</a>
-      <h1>{id}</h1>
-      <label>
-        În vigoare la
-        <input
-          type="date"
-          value={date}
-          onChange={(e) => {
-            if (e.target.value) location.hash = link("law", id, e.target.value);
-          }}
-        />
-      </label>
-      <section>
-        <Load path={path + "?as_of=" + date}>
-          {(v) => (
-            <>
-              <h2>{v.heading}</h2>
+      <a className="back-link" href="#search">
+        ← Registrul legilor
+      </a>
+      <div className="law-date">
+        <label>
+          În vigoare la
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => {
+              if (e.target.value)
+                location.hash = link("law", id, e.target.value);
+            }}
+          />
+        </label>
+      </div>
+      <Load path={path + "?as_of=" + date}>
+        {(v) => (
+          <>
+            <div className="detail-heading">
+              <div className="detail-kicker">Registrul legislației</div>
+              <h1>{v.heading || id}</h1>
+              <div className="detail-meta">
+                <span>{v.act || "Act nespecificat"}</span>
+                <span>{v.version || id}</span>
+              </div>
+            </div>
+            <section className="law-text">
               <small>
-                Din {v.valid_from} {v.amended_by}
+                {v.valid_from
+                  ? "Din " + v.valid_from
+                  : "Data versiunii nespecificată"}
+                {v.valid_to ? " · Până la " + v.valid_to : ""}
+                {v.amended_by ? " · Modificat prin " + v.amended_by : ""}
               </small>
-              <p>{v.text || "Abrogat"}</p>
-              {v.children?.map((c) => (
-                <Cite key={c} value={c} date={date} />
-              ))}
-              <a href={link("edit", id, date)}>Propune o modificare</a>
-            </>
-          )}
-        </Load>
-      </section>
+              <p>
+                {v.text === ""
+                  ? "Abrogat"
+                  : typeof v.text === "string"
+                    ? v.text
+                    : "Text indisponibil."}
+              </p>
+              {v.truncated && (
+                <p className="source-note">
+                  Textul afișat este trunchiat de sursă.
+                </p>
+              )}
+              {Array.isArray(v.children) && v.children.length > 0 && (
+                <div>
+                  <h2>Subdiviziuni</h2>
+                  {v.children.map((c) => (
+                    <Cite key={c} value={c} date={date} />
+                  ))}
+                </div>
+              )}
+              <a className="primary" href={link("edit", id, date)}>
+                Propune o modificare
+              </a>
+            </section>
+          </>
+        )}
+      </Load>
       <h2>Istoricul versiunilor</h2>
       <Load path={path + "/history"}>
-        {(versions) =>
-          versions.map((v) => (
-            <a
-              className="entry"
-              key={v.valid_from}
-              href={link("law", id, v.valid_from)}
-            >
-              {v.valid_from} · {v.valid_to || "prezent"} {v.amended_by}
-              <ChevronRight />
-            </a>
-          ))
-        }
+        {(data) => {
+          const versions = list(data);
+          return versions.length ? (
+            versions.map((v) => (
+              <a
+                className="entry"
+                key={v.version || v.valid_from}
+                href={link("law", id, v.valid_from)}
+              >
+                {v.valid_from} · {v.valid_to || "prezent"} {v.amended_by}
+                <ChevronRight />
+              </a>
+            ))
+          ) : (
+            <p>Istoricul nu este disponibil.</p>
+          );
+        }}
       </Load>
     </>
   );
 }
-function Review({ id, latest }) {
+function Impact({ result, baseDate }) {
+  const affected = result.affected;
+  if (!Array.isArray(affected))
+    return <p>Analiza nu include date despre dispozițiile afectate.</p>;
+  return (
+    <>
+      <h2>Dispoziții afectate</h2>
+      {affected.length ? (
+        <p>
+          Modelul sau regulile au identificat următoarele dispoziții. Consultați
+          textele și analiza înainte de a trage concluzii.
+        </p>
+      ) : (
+        <p>Analiza nu a raportat dispoziții afectate.</p>
+      )}
+      <ul className="impact-list">
+        {affected.map((value) => (
+          <li key={value}>
+            <Cite value={value} date={baseDate} />
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+function ReviewResult({
+  r,
+  latest,
+  impactOnly,
+  baseDate,
+  retry,
+  onResult,
+  sourceMeta,
+}) {
+  const result = r.result || r;
+  const revision = result.revision || r.revision;
+  useEffect(() => {
+    onResult?.({
+      revision,
+      risk_score: result.risk_score,
+      status: r.status,
+      source: sourceMeta?.source,
+      exportedAt: sourceMeta?.exportedAt,
+    });
+  }, [r, onResult]);
+  if (impactOnly)
+    return (
+      <section className="detail-card">
+        <Impact result={result} baseDate={baseDate} />
+      </section>
+    );
+  return (
+    <section className="detail-card review-card">
+      <small>
+        Analiză · Revizia {revision || "nespecificată"}
+        {Number(latest) > Number(revision) && " · Revizie anterioară"}
+      </small>
+      <h2>
+        {result.risk_score != null
+          ? "Risc " + result.risk_score + "/100"
+          : status[r.status] || "Analiză indisponibilă"}
+      </h2>
+      {result.risk_score != null && (
+        <>
+          <div
+            className="risk-meter"
+            role="meter"
+            aria-label="Scor de risc"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={result.risk_score}
+          >
+            <span
+              style={{
+                width: Math.min(100, Math.max(0, result.risk_score)) + "%",
+              }}
+            />
+          </div>
+          <small>Scor de analiză, nu probabilitate sau verdict juridic.</small>
+        </>
+      )}
+      <p>
+        {[
+          result.model,
+          result.mode,
+          baseDate && "Text de referință: " + baseDate,
+          result.finished_at && "Finalizat: " + result.finished_at,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+      {!baseDate && (
+        <p className="muted">
+          Data textului de referință nu este disponibilă. Referințele fără
+          versiune nu sunt legate de legislația curentă.
+        </p>
+      )}
+      {["queued", "running"].includes(r.status) && (
+        <button type="button" onClick={retry}>
+          Actualizează
+        </button>
+      )}
+      {Array.isArray(result.findings) &&
+        result.findings.map((f, i) => (
+          <article className="finding" key={i}>
+            <div className="finding-meta">
+              <strong className={f.severity}>
+                {{ high: "Ridicat", medium: "Mediu", low: "Scăzut" }[
+                  f.severity
+                ] || "Severitate neraportată"}
+              </strong>
+              <span>
+                {f.source === "check"
+                  ? "Regulă"
+                  : f.source === "model"
+                    ? "Model"
+                    : "Sursă nespecificată"}
+              </span>
+            </div>
+            <h3>{f.title}</h3>
+            <p>{f.explanation}</p>
+            <div className="evidence">
+              <Cite value={f.target} date={baseDate} />
+              {(Array.isArray(f.citations) ? f.citations : []).map((c) => (
+                <Cite value={c} key={c} date={baseDate} />
+              ))}
+            </div>
+          </article>
+        ))}
+      {result.findings?.length === 0 && <p>Nu au fost raportate constatări.</p>}
+      {!Array.isArray(result.findings) &&
+        !["queued", "running"].includes(r.status) && (
+          <p>Constatările nu sunt disponibile.</p>
+        )}
+      {result.grounding && (
+        <section className="grounding">
+          <h3>Fundamentarea analizei</h3>
+          <dl>
+            {[
+              ["retrieved", "Extrase"],
+              ["cited", "Citate"],
+              ["rejected", "Respinse"],
+              ["dropped", "Eliminate"],
+            ]
+              .filter(([key]) => result.grounding[key] != null)
+              .map(([key, label]) => (
+                <div key={key}>
+                  <dt>{label}</dt>
+                  <dd>{result.grounding[key]}</dd>
+                </div>
+              ))}
+          </dl>
+        </section>
+      )}
+      <Impact result={result} baseDate={baseDate} />
+    </section>
+  );
+}
+function Review({ id, latest, impactOnly = false, baseDate, onResult }) {
   return (
     <Load path={"/reviews/" + encode(id)}>
-      {(r) => {
+      {(r, retry, sourceMeta) => {
         const result = r.result || r;
-        return (
-          <section>
-            <small>
-              Analiză · Revizia {result.revision || r.revision}{" "}
-              {Number(latest) > (result.revision || r.revision) &&
-                "· Revizie anterioară"}
-            </small>
-            <h2>
-              {result.risk_score != null
-                ? "Risc " + result.risk_score + "/100"
-                : status[r.status]}
-            </h2>
-            <p>
-              {result.model} · {result.mode}
-            </p>
-            {["queued", "running"].includes(r.status) && (
-              <button onClick={() => location.reload()}>Actualizează</button>
-            )}
-            {result.findings?.map((f, i) => (
-              <article key={i}>
-                <strong className={f.severity}>
-                  {
-                    { high: "Ridicat", medium: "Mediu", low: "Scăzut" }[
-                      f.severity
-                    ]
-                  }
-                </strong>{" "}
-                · {f.source === "check" ? "Regulă" : "Model"}
-                <h3>{f.title}</h3>
-                <p>{f.explanation}</p>
-                <Cite value={f.target} />
-                {f.citations.map((c) => (
-                  <Cite value={c} key={c} />
-                ))}
-              </article>
-            ))}
-            {result.findings?.length === 0 && (
-              <p>Nu au fost raportate constatări.</p>
-            )}
-          </section>
+        const changeId = result.change_set_id || r.change_set_id;
+        const revision = result.revision || r.revision;
+        const render = (date) => (
+          <ReviewResult
+            r={r}
+            latest={latest}
+            impactOnly={impactOnly}
+            baseDate={date}
+            retry={retry}
+            onResult={onResult}
+            sourceMeta={sourceMeta}
+          />
+        );
+        return baseDate || !changeId || !revision ? (
+          render(baseDate)
+        ) : (
+          <Load
+            path={"/change-sets/" + encode(changeId) + "?revision=" + revision}
+            fallback={() => render(undefined)}
+          >
+            {(set) => render(set?.base_date)}
+          </Load>
         );
       }}
     </Load>
@@ -328,9 +687,13 @@ function Changes({ set }) {
   return (
     <>
       <h2>Modificări</h2>
-      {set.ops.map((op, i) => (
+      {(set.ops || []).map((op, i) => (
         <section key={i}>
-          <Cite value={op.target} date={set.base_date} />
+          {op.op === "insert" ? (
+            <span className="new-unit">Dispoziție propusă · {op.target}</span>
+          ) : (
+            <Cite value={op.target} date={set.base_date} />
+          )}
           <div className="columns">
             <div>
               <small>Text la {set.base_date}</small>
@@ -341,7 +704,18 @@ function Changes({ set }) {
                   optional
                   path={provisionPath(op.target) + "?as_of=" + set.base_date}
                 >
-                  {(v) => <p>{v.text}</p>}
+                  {(v) => (
+                    <>
+                      <p>
+                        {v.text === ""
+                          ? "Abrogat"
+                          : v.text || "Text indisponibil."}
+                      </p>
+                      {v.truncated && (
+                        <small>Fragment trunchiat de sursă.</small>
+                      )}
+                    </>
+                  )}
                 </Load>
               )}
             </div>
@@ -352,9 +726,9 @@ function Changes({ set }) {
                     repeal: "Abrogare",
                     insert: "Adăugare",
                     replace: "Text propus",
-                    delete_words: "Se elimină",
-                    append_words: "Se adaugă",
-                    substitute: "Substituire",
+                    delete_words: "Fragment de eliminat",
+                    append_words: "Fragment de adăugat",
+                    substitute: "Fragmente de substituit",
                   }[op.op]
                 }
               </small>
@@ -373,9 +747,36 @@ function Changes({ set }) {
               )}
             </div>
           </div>
+          {(op.source || op.confidence) && (
+            <details className="op-source">
+              <summary>Proveniența instrucțiunii</summary>
+              {op.confidence && (
+                <p className={op.confidence === "model" ? "medium" : "muted"}>
+                  {{
+                    rule: "Formulă identificată prin regulă",
+                    model:
+                      "Interpretare asistată de model, necesită verificare",
+                    unparsed: "Instrucțiune neinterpretată",
+                  }[op.confidence] || op.confidence}
+                </p>
+              )}
+              {op.source && (
+                <>
+                  <small>
+                    {[op.source.act, op.source.unit]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </small>
+                  {op.source.quote && (
+                    <blockquote>{op.source.quote}</blockquote>
+                  )}
+                </>
+              )}
+            </details>
+          )}
         </section>
       ))}
-      {!set.ops.length && <p>Nu există modificări structurate.</p>}
+      {!set.ops?.length && <p>Nu există modificări structurate.</p>}
       {set.unparsed?.map((item, i) => (
         <p key={i}>
           Instrucțiune neinterpretată: {item.quote} ({item.reason})
@@ -384,83 +785,226 @@ function Changes({ set }) {
     </>
   );
 }
-function Details({ view, id, arg }) {
-  const [show, toggle] = useState(false);
+function collectReviews(record, latest, selected) {
+  const map = new Map();
+  for (const owner of [record, latest, selected]) {
+    if (!owner) continue;
+    const entries = [
+      ...(Array.isArray(owner.reviews) ? owner.reviews : []),
+      ...(owner.latest_review
+        ? [
+            {
+              ...owner.latest_review,
+              revision:
+                owner.latest_review.revision ??
+                owner.revision ??
+                (owner === record ? latest.revision : undefined),
+            },
+          ]
+        : []),
+    ];
+    for (const review of entries) {
+      const key = review?.review_id || review?.id;
+      if (key)
+        map.set(key, {
+          ...map.get(key),
+          ...Object.fromEntries(
+            Object.entries(review).filter(([, v]) => v != null),
+          ),
+        });
+    }
+  }
+  return [...map.values()];
+}
+const detailTabs = [
+  "Prezentare",
+  "Modificări",
+  "Verificări automate",
+  "Impact legislativ",
+];
+function DetailContent({ record, latest, set, view, id, rev }) {
   const bill = view === "bill";
+  const [tab, setTab] = useState(0);
+  const [show, toggle] = useState(false);
+  const [loadedReview, setLoadedReview] = useState(null);
+  const reviews = collectReviews(record, latest, set);
+  const current = reviews.filter((r) => Number(r.revision) === Number(rev));
+  const prior = reviews.filter((r) => Number(r.revision) < Number(rev));
+  const latestReview =
+    set.latest_review ||
+    (Number(rev) === Number(latest.revision)
+      ? record.latest_review || latest.latest_review
+      : null);
+  const selectedReview =
+    current.find(
+      (r) =>
+        (r.review_id || r.id) === (latestReview?.review_id || latestReview?.id),
+    ) ||
+    [...current].sort((a, b) =>
+      (b.finished_at || b.created_at || "").localeCompare(
+        a.finished_at || a.created_at || "",
+      ),
+    )[0];
+  const reviewId = selectedReview?.review_id || selectedReview?.id;
+  const matchingReview =
+    Number(loadedReview?.revision) === Number(rev) ? loadedReview : null;
+  const currentRisk = matchingReview?.risk_score ?? selectedReview?.risk_score;
+  const selectTab = (e, index) => {
+    let next;
+    if (e.key === "ArrowRight") next = (index + 1) % detailTabs.length;
+    else if (e.key === "ArrowLeft")
+      next = (index + detailTabs.length - 1) % detailTabs.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = detailTabs.length - 1;
+    if (next == null) return;
+    e.preventDefault();
+    setTab(next);
+    document.getElementById("detail-tab-" + next)?.focus();
+  };
   return (
     <>
-      <a href={bill ? "#bills" : "#proposals"}>
-        ← {bill ? labels.bills : labels.proposals}
-      </a>
-      <Load path={(bill ? "/bills/" : "/change-sets/") + encode(id)}>
-        {(record) => {
-          const latest = record.change_set || record;
-          const rev = Number(arg) || latest.revision;
-          function content(set) {
-            const reviews =
-              set.reviews ||
-              latest.reviews ||
-              record.reviews ||
-              [set.latest_review || record.latest_review].filter(Boolean);
-            const current = reviews.filter((r) => Number(r.revision) === rev);
-            return (
-              <>
-                <div className="row">
-                  <label>
-                    Revizie
-                    <select
-                      value={rev}
-                      onChange={(e) =>
-                        (location.hash = link(view, id, e.target.value))
-                      }
-                    >
-                      {Array.from({ length: latest.revision }, (_, i) => (
-                        <option key={i} value={i + 1}>
-                          {i + 1}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {rev < latest.revision && <strong>Revizie anterioară</strong>}
-                  {rev === latest.revision && (
-                    <a href={link(bill ? "copy" : "revise", id)}>
-                      {bill ? "Pornește de la proiect" : "Creează o revizie"}
-                    </a>
-                  )}
-                </div>
-                <p>{set.purpose}</p>
-                <Changes set={set} />
-                <h2>Analize</h2>
-                {current.map((r) => (
-                  <a
-                    className="entry"
-                    key={r.review_id || r.id}
-                    href={link("review", r.review_id || r.id, latest.revision)}
-                  >
-                    Revizia {rev} · {status[r.status] || "Vezi analiza"}
-                    <ChevronRight />
-                  </a>
+      <div className="detail-heading">
+        <div className="detail-kicker">
+          {bill ? "Dosar parlamentar" : "Propunere publică"}
+          {record.registration_number && " · Nr. " + record.registration_number}
+        </div>
+        <h1>{set.title || record.title || "Dosar legislativ"}</h1>
+        <div className="detail-meta">
+          {bill ? (
+            <span>
+              {statusLabel(record.status) || "Stadiu nepublicat"} ·{" "}
+              {record.responsible_committee || "Comisie nespecificată"}
+            </span>
+          ) : (
+            <span>
+              {record.author_name
+                ? "Autor · " + record.author_name
+                : latest.origin?.author
+                  ? (DEMO ? "Autor · " : "ID autor · ") + latest.origin.author
+                  : "Autor nespecificat"}
+            </span>
+          )}
+          {set.base_date && <span>Data de referință · {set.base_date}</span>}
+        </div>
+      </div>
+      <div className="revision-bar">
+        <div>
+          <small>Dosarul legislativ</small>
+          <strong>Revizia {rev ?? "indisponibilă"}</strong>
+          {rev < latest.revision && (
+            <span className="tag">Revizie anterioară</span>
+          )}
+        </div>
+        <div className="revision-actions">
+          {latest.revision > 0 && (
+            <label>
+              Revizie{" "}
+              <select
+                aria-label="Selectează revizia"
+                value={rev}
+                onChange={(e) =>
+                  (location.hash = link(view, id, e.target.value))
+                }
+              >
+                {Array.from({ length: latest.revision }, (_, i) => (
+                  <option key={i} value={i + 1}>
+                    {i + 1}
+                  </option>
                 ))}
-                {!current.length && (
-                  <p>Nicio analiză disponibilă pentru această revizie.</p>
+              </select>
+            </label>
+          )}
+          {rev === latest.revision && Array.isArray(latest.ops) && (
+            <a className="primary" href={link(bill ? "copy" : "revise", id)}>
+              {bill ? "Pornește de la proiect" : "Creează o revizie"}
+            </a>
+          )}
+        </div>
+      </div>
+      <div
+        className="detail-tabs"
+        role="tablist"
+        aria-label="Secțiunile dosarului"
+      >
+        {detailTabs.map((title, i) => (
+          <button
+            key={title}
+            id={"detail-tab-" + i}
+            type="button"
+            role="tab"
+            aria-selected={tab === i}
+            aria-controls="detail-panel"
+            tabIndex={tab === i ? 0 : -1}
+            onClick={() => setTab(i)}
+            onKeyDown={(e) => selectTab(e, i)}
+          >
+            {title}
+          </button>
+        ))}
+      </div>
+      <div className="detail-layout">
+        <div
+          id="detail-panel"
+          role="tabpanel"
+          aria-labelledby={"detail-tab-" + tab}
+          tabIndex={0}
+        >
+          {tab === 0 && (
+            <>
+              <section className="detail-card">
+                <h2>Obiectul propunerii</h2>
+                <p>
+                  {set.purpose ||
+                    "Scopul nu este precizat în datele disponibile."}
+                </p>
+                {Array.isArray(set.ops) ? (
+                  <p>
+                    {set.ops.length}{" "}
+                    {set.ops.length === 1
+                      ? "modificare structurată"
+                      : "modificări structurate"}
+                    {set.unparsed?.length
+                      ? " · " +
+                        set.unparsed.length +
+                        " instrucțiuni neinterpretate"
+                      : ""}
+                  </p>
+                ) : (
+                  <p>
+                    Modificările sunt în curs de procesare sau indisponibile.
+                  </p>
                 )}
-                {reviews
-                  .filter((r) => r.revision < rev)
-                  .map((r) => (
-                    <a
-                      className="entry"
-                      key={r.review_id || r.id}
-                      href={link(
-                        "review",
-                        r.review_id || r.id,
-                        latest.revision,
-                      )}
-                    >
-                      Analiză anterioară · Revizia {r.revision}
-                    </a>
-                  ))}
-                <button onClick={() => toggle(!show)}>
-                  Formularea amendamentului
+              </section>
+              {bill && (
+                <section className="detail-card">
+                  <h2>Documente</h2>
+                  {record.documents?.length ? (
+                    record.documents.map((doc) => (
+                      <article key={doc.id || doc.title}>
+                        {/^https?:\/\//.test(doc.url) ? (
+                          <a href={doc.url}>{doc.title}</a>
+                        ) : (
+                          <details>
+                            <summary>{doc.title}</summary>
+                            {doc.text || "Document indisponibil"}
+                          </details>
+                        )}
+                      </article>
+                    ))
+                  ) : (
+                    <p>Niciun document disponibil.</p>
+                  )}
+                </section>
+              )}
+              <section className="detail-card">
+                <h2>Formularea amendamentului</h2>
+                <button
+                  type="button"
+                  aria-expanded={show}
+                  disabled={!set.id || !Array.isArray(set.ops)}
+                  onClick={() => toggle(!show)}
+                >
+                  {show ? "Ascunde formularea" : "Formularea amendamentului"}
                 </button>
                 {show && (
                   <Load
@@ -472,59 +1016,191 @@ function Details({ view, id, arg }) {
                     }
                   >
                     {(r) => (
-                      <section>
-                        <p>{typeof r === "string" ? r : r.text || r.wording}</p>
-                      </section>
+                      <p>
+                        {typeof r === "string"
+                          ? r
+                          : r.text || r.wording || "Formulare indisponibilă."}
+                      </p>
                     )}
                   </Load>
                 )}
-              </>
-            );
-          }
-          return (
+              </section>
+            </>
+          )}
+          {tab === 1 &&
+            (Array.isArray(set.ops) ? (
+              <Changes set={set} />
+            ) : (
+              <p>Modificările nu sunt disponibile pentru această revizie.</p>
+            ))}
+          {tab === 2 && (
             <>
-              <h1>{record.title}</h1>
-              {bill ? (
+              <h2>Analize ale reviziei {rev}</h2>
+              {!current.length && (
+                <section className="detail-card">
+                  <p>Nicio analiză disponibilă pentru această revizie.</p>
+                </section>
+              )}
+              {current.map((r) => (
+                <a
+                  key={r.review_id || r.id}
+                  className="entry review-entry"
+                  href={link("review", r.review_id || r.id, latest.revision)}
+                >
+                  Revizia {rev} · {status[r.status] || "Vezi analiza"}
+                  <ChevronRight />
+                </a>
+              ))}
+              {reviewId && (
+                <Review
+                  id={reviewId}
+                  latest={latest.revision}
+                  baseDate={set.base_date}
+                  onResult={setLoadedReview}
+                />
+              )}
+              {prior.length > 0 && (
                 <>
-                  <p>
-                    {record.status} ·{" "}
-                    {record.responsible_committee || "Comisie nespecificată"}
-                  </p>
-                  {record.documents?.map((doc) => (
-                    <article key={doc.id}>
-                      {/^https?:\/\//.test(doc.url) ? (
-                        <a href={doc.url}>{doc.title}</a>
-                      ) : (
-                        <details>
-                          <summary>{doc.title}</summary>
-                          {doc.text || "Document indisponibil"}
-                        </details>
+                  <h2>Analize anterioare</h2>
+                  {prior.map((r) => (
+                    <a
+                      className="entry review-entry"
+                      key={r.review_id || r.id}
+                      href={link(
+                        "review",
+                        r.review_id || r.id,
+                        latest.revision,
                       )}
-                    </article>
+                    >
+                      Analiză anterioară · Revizia {r.revision}
+                      <ChevronRight />
+                    </a>
                   ))}
                 </>
-              ) : (
-                <p>Autor · {record.author_name || latest.origin?.author}</p>
-              )}
-              {!latest.ops ? (
-                <p>În curs de procesare</p>
-              ) : rev === latest.revision ? (
-                content(latest)
-              ) : (
-                <Load
-                  path={
-                    "/change-sets/" + encode(latest.id) + "?revision=" + rev
-                  }
-                >
-                  {content}
-                </Load>
               )}
             </>
+          )}
+          {tab === 3 &&
+            (reviewId ? (
+              <Review
+                id={reviewId}
+                latest={latest.revision}
+                baseDate={set.base_date}
+                onResult={setLoadedReview}
+                impactOnly
+              />
+            ) : (
+              <section className="detail-card">
+                <h2>Dispoziții afectate</h2>
+                <p>
+                  Impactul nu este disponibil până la efectuarea unei analize
+                  pentru această revizie.
+                </p>
+              </section>
+            ))}
+        </div>
+        <aside className="detail-summary" aria-label="Sinteza dosarului">
+          <h2>Sinteză</h2>
+          <dl>
+            <div>
+              <dt>Revizia consultată</dt>
+              <dd>{rev ?? "Nespecificată"}</dd>
+            </div>
+            <div>
+              <dt>Analiză</dt>
+              <dd>
+                {current.length
+                  ? status[matchingReview?.status || selectedReview?.status] ||
+                    "Disponibilă"
+                  : "Indisponibilă"}
+              </dd>
+            </div>
+            {set.status && (
+              <div>
+                <dt>Pregătire</dt>
+                <dd>{statusLabel(set.status)}</dd>
+              </div>
+            )}
+            <div>
+              <dt>Scor de risc</dt>
+              <dd>
+                {currentRisk != null
+                  ? currentRisk + "/100"
+                  : current.length && !matchingReview
+                    ? "Consultați analiza"
+                    : "Neraportat"}
+                {!DEMO && matchingReview?.source === "snapshot" && (
+                  <small className="summary-source">
+                    Export static
+                    {matchingReview.exportedAt
+                      ? " · " + matchingReview.exportedAt
+                      : ""}
+                  </small>
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>Modificări</dt>
+              <dd>
+                {Array.isArray(set.ops) ? set.ops.length : "Nespecificat"}
+              </dd>
+            </div>
+          </dl>
+          <p className="muted">
+            Analiza asistată nu înlocuiește evaluarea juridică sau decizia
+            Parlamentului.
+          </p>
+        </aside>
+      </div>
+    </>
+  );
+}
+function Details({ view, id, arg }) {
+  const bill = view === "bill";
+  return (
+    <>
+      <a className="back-link" href={bill ? "#bills" : "#proposals"}>
+        ← {bill ? labels.bills : labels.proposals}
+      </a>
+      <Load path={(bill ? "/bills/" : "/change-sets/") + encode(id)}>
+        {(record) => {
+          const latest = record.change_set || record;
+          const rev = Number(arg) || latest.revision;
+          const render = (set) => (
+            <DetailContent
+              record={record}
+              latest={latest}
+              set={set}
+              view={view}
+              id={id}
+              rev={rev}
+            />
+          );
+          return rev === latest.revision || !latest.id ? (
+            render(latest)
+          ) : (
+            <Load
+              path={"/change-sets/" + encode(latest.id) + "?revision=" + rev}
+            >
+              {render}
+            </Load>
           );
         }}
       </Load>
     </>
   );
+}
+function restoreDraft(key) {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(key) || "null");
+    return value &&
+      Array.isArray(value.edits) &&
+      typeof value.title === "string"
+      ? value
+      : null;
+  } catch {
+    return null;
+  }
 }
 const blank = () => ({ action: "edit", target: "", text: "" });
 function Editor({ id, arg, view, source, token }) {
@@ -532,7 +1208,7 @@ function Editor({ id, arg, view, source, token }) {
   const key = "draft:" + view + ":" + id + ":" + (source?.revision || arg);
   const [draft, setDraft] = useState(
     () =>
-      JSON.parse(sessionStorage.getItem(key) || "null") || {
+      restoreDraft(key) || {
         title: source?.title || "",
         purpose: source?.purpose || "",
         base_date: source?.base_date || arg || today(),
@@ -551,12 +1227,16 @@ function Editor({ id, arg, view, source, token }) {
   const [busy, setBusy] = useState(false);
   function update(patch) {
     const next = { ...draft, ...patch };
-    sessionStorage.setItem(key, JSON.stringify(next));
+    try {
+      sessionStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      /* Editing continues in memory. */
+    }
     setDraft(next);
   }
   if (
     source?.unparsed?.length ||
-    source?.ops.some((op) => !["replace", "insert", "repeal"].includes(op.op))
+    source?.ops?.some((op) => !["replace", "insert", "repeal"].includes(op.op))
   )
     return (
       <p>
@@ -584,7 +1264,11 @@ function Editor({ id, arg, view, source, token }) {
         { ...draft, edits },
         token,
       );
-      sessionStorage.removeItem(key);
+      try {
+        sessionStorage.removeItem(key);
+      } catch {
+        /* Draft was published. */
+      }
       location.hash = link(
         "proposal",
         revise ? id : result.id,
@@ -651,7 +1335,7 @@ function Editor({ id, arg, view, source, token }) {
                     ID dispoziție
                     <input
                       required
-                      pattern="md/[a-z0-9\-]+/[a-z0-9/\-]+"
+                      pattern={String.raw`md/[a-z0-9\-]+/[a-z0-9\/\-]+`}
                       placeholder="md/cp/art-326/alin-1"
                       value={edit.target}
                       onChange={(e) => change({ target: e.target.value })}
@@ -689,6 +1373,7 @@ function Editor({ id, arg, view, source, token }) {
                       Dispoziție de referință
                       <input
                         required
+                        pattern={String.raw`md/[a-z0-9\-]+/[a-z0-9\/\-]+`}
                         value={edit.position?.[side] || ""}
                         onChange={(e) =>
                           change({ position: { [side]: e.target.value } })
@@ -724,7 +1409,11 @@ function Editor({ id, arg, view, source, token }) {
           {!API_ORIGIN ? (
             <p>Publicarea este indisponibilă în modul static.</p>
           ) : (
-            !token && <a href="#login">Introduceți tokenul pentru publicare</a>
+            !token && (
+              <a href={link("login", location.hash)}>
+                Introduceți tokenul pentru publicare
+              </a>
+            )
           )}
           {error && <p role="alert">{error}</p>}
           <button className="primary" disabled={!API_ORIGIN || !token || busy}>
@@ -738,12 +1427,11 @@ function Editor({ id, arg, view, source, token }) {
 function App() {
   const [hash, setHash] = useState(location.hash);
   const [token, setToken] = useState("");
-  const [offline, setOffline] = useState("");
   api = useMemo(
     () =>
       client(
         API_ORIGIN,
-        (date) => setOffline(date || "Export static"),
+        () => {},
         DEMO ? async () => ({ ok: true, json: async () => SAMPLE }) : fetch,
       ),
     [],
@@ -772,7 +1460,9 @@ function App() {
             onSubmit={(e) => {
               e.preventDefault();
               setToken(e.target.elements.token.value.trim());
-              location.hash = "#proposals";
+              location.hash = /^#(?:edit|copy|revise)(?:\/|$)/.test(id)
+                ? id
+                : "#proposals";
             }}
           >
             <h1>Acces membri</h1>
@@ -830,63 +1520,90 @@ function App() {
         );
     }
   }
-  const active =
-    {
-      proposal: "proposals",
-      edit: "proposals",
-      revise: "proposals",
-      law: "search",
-      bill: "bills",
-    }[view] ||
-    view ||
-    "bills";
+  const active = ["search", "law"].includes(view) ? "laws" : "proposals";
+  const fullBleed = ["", "bills", "proposals", "search"].includes(view);
+  const formattedDate = new Date().toLocaleDateString("ro-MD", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Europe/Chisinau",
+  });
   return (
     <>
+      <a
+        className="skip-link"
+        href="#main-content"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById("main-content").focus();
+        }}
+      >
+        Mergi la conținut
+      </a>
       <header>
         <div className="bar">
-          <a className="brand" href="#bills">
-            <TreeDeciduous />
-            Coliziune<span>.md</span>
-          </a>
-          <nav>
-            {Object.entries(labels).map(([key, title]) => (
-              <a
-                key={key}
-                aria-current={active === key ? "page" : undefined}
-                href={"#" + key}
-              >
-                {title}
-              </a>
-            ))}
-          </nav>
-          {token ? (
-            <button onClick={() => setToken("")}>Ieșire</button>
-          ) : (
-            <a href="#login">
-              <UserRound />
-              Acces membri
+          <nav aria-label="Navigare principală">
+            <a
+              href="#bills"
+              aria-current={active === "proposals" ? "page" : undefined}
+            >
+              Propuneri
             </a>
-          )}
+            <a
+              href="#search"
+              aria-current={active === "laws" ? "page" : undefined}
+            >
+              Legi
+            </a>
+          </nav>
+          <a
+            className="brand"
+            href="#bills"
+            aria-label="Coliziune, pagina principală"
+          >
+            COLIZIUNE
+          </a>
+          <div className="header-right">
+            <span className="edition">
+              {DEMO ? "Demo" : API_ORIGIN ? "Acces public" : "Export static"}{" "}
+              <span className="edition-date">· {formattedDate}</span>
+            </span>
+            {token ? (
+              <button
+                className="member-link"
+                type="button"
+                onClick={() => setToken("")}
+              >
+                Ieșire
+              </button>
+            ) : (
+              <a
+                className="member-link"
+                href="#login"
+                aria-label="Acces membri"
+                title="Acces membri"
+              >
+                <UserRound size={18} />
+              </a>
+            )}
+          </div>
         </div>
       </header>
-      <main>
-        <div className="row meta">
-          <small>
-            <LibraryBig /> Republica Moldova
-          </small>
-          <span role="status">
-            {DEMO
-              ? "Exemple de test · Fără valoare juridică"
-              : offline
-                ? "Export static · " + offline
-                : API_ORIGIN
-                  ? ""
-                  : "Mod static"}
-          </span>
+      <main id="main-content" tabIndex={-1}>
+        {DEMO && (
+          <div className="demo-notice">
+            Exemple de test · Fără valoare juridică
+          </div>
+        )}
+        <div
+          className={fullBleed ? "full-bleed" : "content-shell inner-screen"}
+          key={hash}
+        >
+          {screen()}
         </div>
-        <div key={hash}>{screen()}</div>
       </main>
     </>
   );
 }
+
 createRoot(document.getElementById("root")).render(<App />);

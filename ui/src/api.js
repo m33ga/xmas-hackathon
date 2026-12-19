@@ -1,10 +1,15 @@
 export const encode = encodeURIComponent;
 export const provisionPath = (id) =>
   "/provisions/" + id.split("/").map(encode).join("/");
-export const list = (data) => (Array.isArray(data) ? data : data.items);
+export const list = (data) =>
+  Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
 export function fromSnapshot(snapshot, path) {
   const url = new URL(path, "https://local.invalid");
-  const routes = snapshot.routes;
+  const routes = snapshot?.routes || {};
+  if (url.pathname === "/search" && url.searchParams.get("mode") === "semantic")
+    throw Error(
+      "Căutarea semantică necesită un API activ. Alegeți căutarea Text pentru exportul static.",
+    );
   if (Object.hasOwn(routes, path)) return routes[path];
   if (url.pathname === "/search") {
     const q = url.searchParams.get("q").toLocaleLowerCase("ro");
@@ -39,14 +44,18 @@ export function fromSnapshot(snapshot, path) {
 }
 export function client(origin, offline, request = fetch) {
   let cached;
-  async function read(path) {
+  async function readWithSource(path) {
     if (origin) {
       try {
         const res = await request(origin + "/api/v1" + path, {
           headers: { "ngrok-skip-browser-warning": "1" },
           signal: AbortSignal.timeout(6000),
         });
-        if (res.ok) return await res.json();
+        if (res.ok) {
+          const data = await res.json();
+          offline(null);
+          return { data, source: "live" };
+        }
         if (res.status < 500)
           throw Object.assign(Error("Cerere respinsă (" + res.status + ")."), {
             http: true,
@@ -68,7 +77,11 @@ export function client(origin, offline, request = fetch) {
       });
     const snapshot = await cached;
     offline(snapshot.exported_at);
-    return fromSnapshot(snapshot, path);
+    return {
+      data: fromSnapshot(snapshot, path),
+      source: "snapshot",
+      exportedAt: snapshot.exported_at,
+    };
   }
   async function submit(id, body, token) {
     if (!origin || !token)
@@ -111,5 +124,9 @@ export function client(origin, offline, request = fetch) {
       throw Error("Verificați lista pentru a confirma publicarea.");
     return result;
   }
-  return { read, submit };
+  return {
+    read: async (path) => (await readWithSource(path)).data,
+    readWithSource,
+    submit,
+  };
 }

@@ -12,6 +12,10 @@ if (!demo && process.env.UI_EXPORT)
 await build({
   entryPoints: ["src/main.jsx"],
   bundle: true,
+  assetNames: "assets/[name]-[hash]",
+  loader: {
+    ".jpg": process.argv.includes("--standalone") ? "dataurl" : "file",
+  },
   jsx: "automatic",
   outfile: "dist/app.js",
   minify: true,
