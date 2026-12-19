@@ -12,11 +12,11 @@ from pydantic_ai.mcp import MCPToolset
 from typer.testing import CliRunner
 
 from coliziune.cli import app
-from coliziune.contracts import ChangeSet, CitingHit, ProvisionView
+from coliziune.contracts import ChangeSet, CitingHit, ProvisionVersion, ProvisionView
 from coliziune.harness.retrieval import parse_hits, retrieve
-from coliziune.tools.server import fake_server
+from coliziune.tools.server import build_server, fake_server
 from coliziune.tools.store import FIXTURE_CORPUS
-from tests.tools.examples import ROOT
+from tests.tools.examples import BASE, ROOT, small_store
 
 CORPUS = ROOT / FIXTURE_CORPUS
 TOOLS = {"get_provision", "who_cites", "search_text", "search_semantic"}
@@ -101,6 +101,24 @@ def test_harness_rag_retrieval_runs_on_the_fake(server: MCPServer):
 def test_errors_reach_the_model_with_their_message(server: MCPServer, arguments: dict, message: str):
     with pytest.raises(ModelRetry, match=message):
         call(server, "get_provision", arguments)
+
+
+def test_bad_corpus_data_is_a_server_crash_not_a_caller_error():
+    pid = "md/cp/art-16"
+    broken = ProvisionVersion.model_construct(
+        provision_id=pid,
+        valid_from=BASE,
+        valid_to=None,
+        text="...",
+        amended_by="not an act",
+        content_hash="h",
+    )
+    server = build_server(small_store(broken))
+
+    with pytest.raises(ModelRetry) as error:
+        call(server, "get_provision", {"id": pid})
+
+    assert "validation error" not in str(error.value)
 
 
 def test_cli_serves_the_fake_over_stdio_from_any_folder(tmp_path: Path):

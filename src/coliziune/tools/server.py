@@ -11,6 +11,7 @@ from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from pydantic import ValidationError
 
 from coliziune.contracts import DEFAULT_MAX_CHARS, CitingHit, ProvisionView, SearchHit
 from coliziune.tools import citing, lookup, search
@@ -72,8 +73,14 @@ def fake_server(corpus: Path = FIXTURE_CORPUS_PATH) -> MCPServer:
 
 @contextmanager
 def _tool_errors() -> Iterator[None]:
-    """Turn the errors a caller can fix into tool errors, so the model reads their message."""
+    """Turn the errors a caller can fix into tool errors, so the model reads their message.
+
+    A `ValidationError` is a `ValueError` too, but here it means the server built a result that breaks a
+    contract, from bad corpus data: that is a crash, logged with its traceback, not the caller's mistake.
+    """
     try:
         yield
+    except ValidationError:
+        raise
     except (ProvisionNotFound, ValueError) as error:
         raise ToolError(str(error)) from error
