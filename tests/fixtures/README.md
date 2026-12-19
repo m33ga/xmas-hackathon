@@ -27,7 +27,7 @@ Notes:
 
 ## Corpus (WS1)
 
-Criminal Code sample for building against before the real corpus lands. Load it into a migrated database with `psql -f tests/fixtures/corpus/cp-sample.sql` (it runs in one transaction).
+Criminal Code sample for building against before the real corpus lands. Load it into a migrated database with `psql -f tests/fixtures/corpus/cp-sample.sql` (it runs in one transaction). It also loads into a database where `gazette sync` already stored issue 1510: the shared `source_document` row is skipped.
 
 **Source.** Monitorul Oficial nr. 72-74 of 14 April 2009, art. 195 (issue id 1510), the republication of the Criminal Code. PDF sha256 `166117b2c60b45bdc06b123432e58f52f19bd5a766a1186748b5e08a423b692a`, retrieved 19 December 2026 from `monitorul.gov.md`.
 

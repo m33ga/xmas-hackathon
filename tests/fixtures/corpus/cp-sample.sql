@@ -5,7 +5,8 @@
 begin;
 
 insert into source_document (sha256, source, url, retrieved_at, media_type, path) values
-  ('166117b2c60b45bdc06b123432e58f52f19bd5a766a1186748b5e08a423b692a', 'monitorul', 'https://monitorul.gov.md/flow/services/view.php?doc=EuXcH0wla6fKjR6hyYy0.pdf&format=pdf&subfolder=December2021/', '2026-12-19T17:54:52Z', 'application/pdf', 'data/raw/166117b2c60b45bdc06b123432e58f52f19bd5a766a1186748b5e08a423b692a.pdf');
+  ('166117b2c60b45bdc06b123432e58f52f19bd5a766a1186748b5e08a423b692a', 'monitorul', 'https://monitorul.gov.md/flow/services/view.php?doc=EuXcH0wla6fKjR6hyYy0.pdf&format=pdf&subfolder=December2021/', '2026-12-19T17:54:52Z', 'application/pdf', '16/166117b2c60b45bdc06b123432e58f52f19bd5a766a1186748b5e08a423b692a.pdf')
+  on conflict (sha256) do nothing;  -- the same PDF may already be in the raw store (gazette sync)
 
 insert into act (id, kind, number, adopted_on, published_on, in_force_on, gazette_ref, title, source_sha256) values
   ('cp', 'code', '985-XV', '2002-04-18', '2009-04-14', null, 'MO72-74/14.04.2009 art.195', 'Codul penal al Republicii Moldova', '166117b2c60b45bdc06b123432e58f52f19bd5a766a1186748b5e08a423b692a');
