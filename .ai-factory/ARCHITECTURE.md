@@ -30,6 +30,7 @@ src/coliziune/
 ├── api/                  # WS4: FastAPI app, review queue
 ├── ops/                  # WS4: scheduler, export, run logging
 ├── bench/                # WS5: runner, metrics, report
+├── embeddings.py         # WS1: the one embedding model (bge-m3), for chunks (corpus) and queries (tools)
 └── cli.py                # `coliziune` entry point; each area registers its command group
 db/migrations/            # SQL migrations, numbered
 config/models.yaml        # Model registry
@@ -51,6 +52,7 @@ docs/                     # System design
 - `harness` talks to `tools` only through MCP. It never imports `coliziune.tools`. This keeps the tools usable by any MCP client and keeps the harness honest about what a model can see.
 - `api` and `ops` may import `harness`.
 - `bench` may import `harness` and `contracts`; it never imports `tools` (it measures through the harness).
+- `embeddings` depends on nothing in the project; `corpus` and `tools` may import it, so chunks and queries are embedded by the same model.
 - No module imports from `bench`, `api` or `ops`.
 - Forbidden: circular imports; reaching into another module's private helpers (names starting with `_`); redefining a contract type.
 
