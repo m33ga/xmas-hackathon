@@ -1,4 +1,4 @@
-# How Coliziune answers the challenge
+# How OpenLex answers the challenge
 
 The XMAS FAF Hackathon 2026 challenge, "Sovereign AI on a budget", asks for working software that gives Moldova more control over the AI it uses, by reducing one dependency or limitation. This page shows how each "must have" and each guiding question is met, and where in the design it is handled.
 
@@ -6,7 +6,7 @@ The XMAS FAF Hackathon 2026 challenge, "Sovereign AI on a budget", asks for work
 
 Legal review of draft laws needs a model that knows the law in force. Today the only models that come close are large hosted models from foreign labs, which can be cut off, repriced or restricted, and which do not know Moldovan law reliably anyway: they invent articles and quote outdated texts.
 
-Coliziune moves the knowledge out of the model and into a local corpus and tools. A small open model on one local machine then does the reviewing, and any similar model can replace it. This reduces two dependencies named in the challenge:
+OpenLex moves the knowledge out of the model and into a local corpus and tools. A small open model on one local machine then does the reviewing, and any similar model can replace it. This reduces two dependencies named in the challenge:
 
 - **Access to big-lab models:** nothing runs outside the machine.
 - **Any single model:** the model is a setting; the benchmark shows that the gain holds across models.
@@ -32,7 +32,7 @@ Coliziune moves the knowledge out of the model and into a local corpus and tools
   - Amendments use the standard Romanian wording required for amending acts, and manual proposals are exported in that same wording.
   - Checks encode rules of the Moldovan Criminal Code, such as offence categories (art. 16) and limitation periods (art. 60).
 - **Language:** all legal text is Romanian with correct diacritics; the interface is in Romanian.
-- **Workflow:** members keep filing bills on the Parliament portal as they do today. Coliziune adds a review next to it and does not replace any official step.
+- **Workflow:** members keep filing bills on the Parliament portal as they do today. OpenLex adds a review next to it and does not replace any official step.
 - **Licensing:** official legal texts are not protected by copyright in Moldova (Law 139/2010). Parliament portal materials are CC BY-SA 4.0. We do not bypass bot protection: legis.md blocks automated clients, so we rebuild the texts from the gazette instead.
 
 ### It must fit local hardware
@@ -40,7 +40,7 @@ Coliziune moves the knowledge out of the model and into a local corpus and tools
 - **Target:** one desktop computer with one consumer GPU (12 to 16 GB of video memory) and 32 GB of system memory, the kind of machine a ministry, a university or the Parliament's IT department can buy or rent.
 - **What runs on it:** Postgres with the corpus and index, the daily jobs, the tool server, the API and the model server with a quantised small model.
 - **Proof:** the exact machine, its price, and the latency, memory and energy per review are measured and published. See [evaluation.md](evaluation.md) (claim C5).
-- **Large model:** the large reference model is only used to compare results; it is never needed to run Coliziune.
+- **Large model:** the large reference model is only used to compare results; it is never needed to run OpenLex.
 
 ### Avoid relying on distillation from closed models
 
@@ -53,7 +53,7 @@ Coliziune moves the knowledge out of the model and into a local corpus and tools
 
 ### Who will use it, and what do they rely on today?
 
-| Users | Today | With Coliziune |
+| Users | Today | With OpenLex |
 |---|---|---|
 | Members and committee staff | Read the bill and search the laws by hand; a legal opinion takes days | A grounded first review the day after filing, or in minutes for their own drafts |
 | The public, journalists, NGOs | Bill PDFs on the Parliament portal, with no view of what each change affects | Every bill, its changes against the text in force, and its review, without logging in |

@@ -1,6 +1,6 @@
 # Local setup
 
-Everything Coliziune needs runs on one machine: a small open model in LM Studio, Postgres in Docker, the MCP tool server, the review queue and the HTTP API. This page gets a fresh Windows PC or Mac from nothing to a real review, then to an API that others can reach.
+Everything OpenLex needs runs on one machine: a small open model in LM Studio, Postgres in Docker, the MCP tool server, the review queue and the HTTP API. This page gets a fresh Windows PC or Mac from nothing to a real review, then to an API that others can reach.
 
 You need [uv](https://docs.astral.sh/uv/), Docker Desktop and git.
 

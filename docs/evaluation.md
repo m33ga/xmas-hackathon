@@ -1,6 +1,6 @@
 # Evaluation
 
-How we show that Coliziune works, by how much, and at what cost. Every number in the final report must come from a script that anyone with this repository, the stored runs and the named hardware can run again. Owner: workstream 5.
+How we show that OpenLex works, by how much, and at what cost. Every number in the final report must come from a script that anyone with this repository, the stored runs and the named hardware can run again. Owner: workstream 5.
 
 ## What we claim and how we test it
 

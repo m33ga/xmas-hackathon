@@ -1,12 +1,12 @@
 # Data pipeline
 
-How Coliziune gets Moldovan laws and draft laws from the official sources, turns them into versioned provisions and keeps the search index current every day. Everything runs on one local machine.
+How OpenLex gets Moldovan laws and draft laws from the official sources, turns them into versioned provisions and keeps the search index current every day. Everything runs on one local machine.
 
 ## Goals
 
 - Our own copy of the law, read from the official sources by our own code. No third-party corpus.
 - Consolidated text of each code as in force on any date, rebuilt from the official gazette.
-- Draft laws filed in Parliament appear in Coliziune the next day, already parsed into changes against the text in force.
+- Draft laws filed in Parliament appear in OpenLex the next day, already parsed into changes against the text in force.
 - One index for everything: provisions in Postgres, full-text search and pgvector embeddings, updated incrementally.
 - Every stage can be re-run from the stored originals.
 

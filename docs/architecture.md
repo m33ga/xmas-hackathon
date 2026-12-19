@@ -1,6 +1,6 @@
 # Architecture
 
-Coliziune reviews draft laws for the Parliament of the Republic of Moldova with a small open model running on one local machine. The model does not need to know Moldovan law: a harness gives it tools to look up the exact provisions it needs, so any capable open model can be swapped in and still give grounded answers.
+OpenLex reviews draft laws for the Parliament of the Republic of Moldova with a small open model running on one local machine. The model does not need to know Moldovan law: a harness gives it tools to look up the exact provisions it needs, so any capable open model can be swapped in and still give grounded answers.
 
 This document is the system view. Details live in:
 
@@ -25,8 +25,8 @@ The claim we must prove with numbers: **a small open model with our harness revi
 
 ## Users
 
-- **Authorized members** (members of Parliament and committee staff) propose changes in Coliziune and get a review: which provisions a draft changes, what else is affected, where the risks are.
-- **The public** sees everything: every bill filed in Parliament, already parsed and reviewed the day after filing, and every proposal members submit in Coliziune, with all its revisions and reviews.
+- **Authorized members** (members of Parliament and committee staff) propose changes in OpenLex and get a review: which provisions a draft changes, what else is affected, where the risks are.
+- **The public** sees everything: every bill filed in Parliament, already parsed and reviewed the day after filing, and every proposal members submit in OpenLex, with all its revisions and reviews.
 
 Members keep their current workflow: bills are filed on the Parliament portal as today, and our daily job brings them in.
 
@@ -135,7 +135,7 @@ For every bill filed on the Parliament portal. Nobody has to do anything: member
 7. **Updates.** When a new version of the bill's text is filed, the job builds revision 2 and reviews it. The earlier review stays visible and is marked as made on an older revision. A change of status alone (a committee report, a reading) does not trigger a new review.
 8. **Adoption.** When the adopted law is published in the Monitorul Oficial, the gazette sync imports it like any amending act and the consolidated text moves on. The bill is linked to the act through the Monitorul reference from the Parliament portal.
 
-### Manual flow: changes proposed in Coliziune
+### Manual flow: changes proposed in OpenLex
 
 For authorized members who want to test changes before filing a bill, or to test an alternative to a bill already filed. Anyone can read the proposals and their reviews; only members can write them (see [Access](#access)).
 
@@ -152,7 +152,7 @@ For authorized members who want to test changes before filing a bill, or to test
 6. **Revise.** The person changes the edits and submits again, creating revision 2. Each revision gets its own review; earlier reviews stay visible and are marked as made on an older revision.
 7. **Export.** Any revision can be rendered as amendment wording in the official form ("La articolul 326, alineatul (1) va avea următorul cuprins: ..."), ready to paste into a bill. The renderer is the inverse of the amendment parser, so parsing the rendered text must give back the same operations. A test checks this.
 
-A manual proposal is not an official document. It is a public draft under the member's name, and Coliziune never files it anywhere.
+A manual proposal is not an official document. It is a public draft under the member's name, and OpenLex never files it anywhere.
 
 ### Who builds what
 
