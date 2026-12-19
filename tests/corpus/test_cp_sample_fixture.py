@@ -89,6 +89,14 @@ def test_fixture_loads_into_a_migrated_database():
         apply_migrations(conn)
         conn.commit()
         try:
+            # A database that already holds the real Criminal Code (corpus rebuild) is emptied first;
+            # everything is rolled back at the end.
+            ids = "select id from provision where act_id = 'cp'"
+            conn.execute(f"delete from chunk where provision_id in ({ids})")
+            conn.execute(f"delete from reference where from_provision in ({ids}) or to_provision in ({ids})")
+            conn.execute(f"delete from provision_version where provision_id in ({ids})")
+            conn.execute("delete from provision where act_id = 'cp'")
+            conn.execute("delete from act where id = 'cp'")
             conn.execute(body)
             count = lambda table: conn.execute(f"select count(*) from {table}").fetchone()[0]  # noqa: E731
             assert count("provision") >= 43

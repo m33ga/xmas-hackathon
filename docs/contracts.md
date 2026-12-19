@@ -189,7 +189,7 @@ create table review (
 
 create table pipeline_run (
   id          bigserial primary key,
-  job         text not null,              -- 'sync-gazette' | 'sync-bills' | 'review-queue'
+  job         text not null,              -- 'sync-gazette' | 'sync-bills' | 'review-queue' | 'corpus-rebuild'
   started_at  timestamptz not null,
   finished_at timestamptz,
   stats       jsonb,
