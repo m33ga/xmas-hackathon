@@ -4,7 +4,7 @@ Small hand-made samples of each workstream's output, so the others can build aga
 
 | Folder | Owner | Content |
 |---|---|---|
-| `corpus/` | WS1 | `cp-sample.sql`: about 30 Criminal Code provisions with references |
+| `corpus/` | WS1 | `cp-sample.sql`: 43 Criminal Code provisions (art. 16, 60, 95, 97, 326) with references |
 | `changesets/` | WS2 | Change sets (contract 4) as JSON |
 | `tools/` | WS3 | Recorded MCP tool responses (contract 5) |
 | `reviews/` | WS4 | Review results (contract 7), one per mode |
@@ -24,3 +24,30 @@ Notes:
 - `base_date` is 2026-12-19 for all three. Manual proposals use the placeholder author `00000000-0000-4000-8000-000000000001`.
 - For bills, `source.act` is `proiect-{year}-{registration number}` until the bill is adopted and has an act id. This is a proposed convention, not yet in docs/contracts.md.
 - The texts of the manual proposals are written for these tests; they are not texts in force.
+
+## Corpus (WS1)
+
+Criminal Code sample for building against before the real corpus lands. Load it into a migrated database with `psql -f tests/fixtures/corpus/cp-sample.sql` (it runs in one transaction).
+
+**Source.** Monitorul Oficial nr. 72-74 of 14 April 2009, art. 195 (issue id 1510), the republication of the Criminal Code. PDF sha256 `166117b2c60b45bdc06b123432e58f52f19bd5a766a1186748b5e08a423b692a`, retrieved 19 December 2026 from `monitorul.gov.md`.
+
+**Content.** Articles 16, 60, 95, 97 and 326 with every alineat and litera printed in 2009: 43 provisions, one version each, and 10 references.
+
+- Art. 16 (offence categories) and art. 60 (limitation periods) are the provisions the art. 16 and art. 60 checks read.
+- Art. 95 alin. (4) cites art. 60 and 97, so art. 97 is included to keep the references closed.
+- Art. 326 has sanctions, alineate with litere and internal references.
+- No article of the 2009 code cites art. 16 or art. 326 by number.
+
+**How it was made.**
+- Column-aware text extraction: each page is split at its gutter and read left column, then right column. The pdftotext bundled with Git returns nothing for this PDF.
+- Page headers are removed, and words hyphenated across lines are rejoined.
+- Units are parsed and normalised as in docs/data-pipeline.md: ș and ț with comma below; î and â kept as printed.
+
+**Conventions to agree on.**
+- Each version holds the full text of its provision, children included: the article text starts with `Articolul N. Heading`. A sanction line ("se pedepsesc ...") belongs to its alineat. Text is never empty, because empty means repealed.
+- Article ordinals are the article numbers, so articles sort in code order; alineate and litere are numbered by position.
+- `valid_from` is 2009-04-14, the republication date, for every version. The republication already includes Law 277-XVI/2008, whose changes take effect on 24 May 2009. Exact dates come with the replay.
+- References point only inside the sample. Five citations from art. 97 alin. (4) to art. 135-137, 139 and 143 are left out. Units already repealed in 2009 (art. 95 alin. (3), art. 326 alin. (2) lit. a)) are absent, as in the printed text.
+- `act.published_on` and `gazette_ref` give the republication; `in_force_on` is left empty until checked.
+
+**Cross-check.** Each unit was compared with the 2016 consolidated text of the old State Register (lex.justice.md, archived). 31 units are identical. The 7 that differ were all amended after 2009, as the register notes show: art. 60 alin. (8) by Laws 252/2012 and 56/2014, art. 95 alin. (2) by Law 213/2012, and art. 326 by Law 245/2011.
