@@ -1,0 +1,80 @@
+import asyncio
+from typing import Any
+
+import pytest
+from fastmcp.client import Client
+from mcp.server.mcpserver import MCPServer
+from pydantic_ai.exceptions import ModelRetry
+from pydantic_ai.mcp import MCPToolset
+
+from coliziune.contracts import CitingHit, ProvisionView
+from coliziune.harness.retrieval import parse_hits
+from coliziune.tools.server import fake_server
+from coliziune.tools.store import FIXTURE_CORPUS
+from tests.tools.examples import ROOT
+
+CORPUS = ROOT / FIXTURE_CORPUS
+TOOLS = {"get_provision", "who_cites", "search_text"}
+
+
+@pytest.fixture(scope="module")
+def server() -> MCPServer:
+    return fake_server(CORPUS)
+
+
+def call(client: Any, tool: str, arguments: dict[str, Any]) -> Any:
+    """Call one tool the way the harness does: through a pydantic-ai MCP toolset."""
+
+    async def run() -> Any:
+        async with MCPToolset(client) as toolset:
+            return await toolset.direct_call_tool(tool, arguments)
+
+    return asyncio.run(run())
+
+
+def tool_names(client: Any) -> set[str]:
+    async def run() -> set[str]:
+        async with Client(client) as connected:
+            return {tool.name for tool in await connected.list_tools()}
+
+    return asyncio.run(run())
+
+
+def test_server_lists_the_tools(server: MCPServer):
+    assert tool_names(server) == TOOLS
+
+
+def test_get_provision_over_mcp(server: MCPServer):
+    raw = call(server, "get_provision", {"id": "md/cp/art-16/alin-4", "as_of": "2026-12-19"})
+
+    view = ProvisionView.model_validate(raw)
+    assert view.version == "md/cp/art-16/alin-4@2009-04-14"
+    assert view.heading == "Clasificarea infracțiunilor"
+
+
+def test_who_cites_over_mcp(server: MCPServer):
+    raw = call(server, "who_cites", {"id": "md/cp/art-60/alin-1"})
+
+    hits = [CitingHit.model_validate(item) for item in raw]
+    assert [h.from_id for h in hits] == ["md/cp/art-60/alin-4", "md/cp/art-95/alin-4"]
+
+
+def test_search_text_results_parse_like_the_harness_reads_them(server: MCPServer):
+    raw = call(server, "search_text", {"query": "trafic de influență", "as_of": "2026-12-19", "limit": 3})
+
+    hits = parse_hits(raw)
+    assert hits[0].id == "md/cp/art-326"
+    assert len(hits) == 3
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        pytest.param({"id": "md/cp/art-999"}, "no provision md/cp/art-999 in the corpus", id="unknown"),
+        pytest.param({"id": "art. 16"}, "malformed provision id", id="malformed"),
+        pytest.param({"id": "md/cp/art-16", "max_chars": 0}, "max_chars must be at least 1", id="bad-max"),
+    ],
+)
+def test_errors_reach_the_model_with_their_message(server: MCPServer, arguments: dict, message: str):
+    with pytest.raises(ModelRetry, match=message):
+        call(server, "get_provision", arguments)
