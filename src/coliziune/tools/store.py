@@ -18,6 +18,8 @@ from coliziune.tools import fulltext, similarity
 
 FIXTURE_CORPUS = Path("tests/fixtures/corpus/cp-sample.sql")
 """The WS1 corpus fixture, relative to the repository root."""
+FIXTURE_CORPUS_PATH = Path(__file__).resolve().parents[3] / FIXTURE_CORPUS
+"""The corpus fixture in this checkout, wherever the command runs from."""
 
 _TABLES = """
 create table source_document (sha256 primary key, source, url, retrieved_at, media_type, path);
@@ -226,7 +228,7 @@ def enclosing_ids(provision_id: str) -> list[str]:
     return ids
 
 
-def load_sql_fixture(path: Path = FIXTURE_CORPUS) -> MemoryStore:
+def load_sql_fixture(path: Path = FIXTURE_CORPUS_PATH) -> MemoryStore:
     """Load a corpus SQL fixture (inserts into the contract 2 tables) into a `MemoryStore`."""
     db = sqlite3.connect(":memory:")
     try:

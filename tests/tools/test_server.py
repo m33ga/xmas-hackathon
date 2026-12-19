@@ -1,5 +1,6 @@
 import asyncio
 import sys
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -102,12 +103,11 @@ def test_errors_reach_the_model_with_their_message(server: MCPServer, arguments:
         call(server, "get_provision", arguments)
 
 
-def test_cli_serves_the_fake_over_stdio():
+def test_cli_serves_the_fake_over_stdio_from_any_folder(tmp_path: Path):
+    # MCP clients start the server from their own working folder
     cli = ["-c", "from coliziune.cli import app; app()"]
     transport = StdioTransport(
-        command=sys.executable,
-        args=[*cli, "tools", "serve", "--fake", "--corpus", str(CORPUS)],
-        cwd=str(ROOT),
+        command=sys.executable, args=[*cli, "tools", "serve", "--fake"], cwd=str(tmp_path)
     )
 
     raw = call(Client(transport), "get_provision", {"id": "md/cp/art-60/alin-1/lit-c"})
@@ -115,8 +115,17 @@ def test_cli_serves_the_fake_over_stdio():
     assert ProvisionView.model_validate(raw).text == "c) 15 ani de la săvîrșirea unei infracțiuni grave;"
 
 
-def test_cli_without_fake_says_what_to_do():
+def test_cli_without_fake_says_what_to_do_from_any_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.chdir(tmp_path)
+
     result = CliRunner().invoke(app, ["tools", "serve"])
 
     assert result.exit_code == 1
     assert "use --fake" in result.stderr
+
+
+def test_cli_reports_a_missing_corpus(tmp_path: Path):
+    result = CliRunner().invoke(app, ["tools", "serve", "--fake", "--corpus", str(tmp_path / "none.sql")])
+
+    assert result.exit_code == 1
+    assert "no corpus fixture at" in result.stderr

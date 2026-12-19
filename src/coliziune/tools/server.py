@@ -15,7 +15,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from coliziune.contracts import DEFAULT_MAX_CHARS, CitingHit, ProvisionView, SearchHit
 from coliziune.tools import citing, lookup, search
 from coliziune.tools.errors import ProvisionNotFound
-from coliziune.tools.store import FIXTURE_CORPUS, Store, load_sql_fixture
+from coliziune.tools.store import FIXTURE_CORPUS_PATH, Store, load_sql_fixture
 
 SERVER_NAME = "coliziune-tools"
 INSTRUCTIONS = (
@@ -65,7 +65,7 @@ def build_server(store: Store, name: str = SERVER_NAME) -> MCPServer:
     return server
 
 
-def fake_server(corpus: Path = FIXTURE_CORPUS) -> MCPServer:
+def fake_server(corpus: Path = FIXTURE_CORPUS_PATH) -> MCPServer:
     """The tool server over a corpus SQL fixture held in memory."""
     return build_server(load_sql_fixture(corpus), name=f"{SERVER_NAME}-fake")
 

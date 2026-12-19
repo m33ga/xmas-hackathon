@@ -12,7 +12,6 @@ from coliziune import __version__
 from coliziune.contracts.registry import ModelRegistry
 from coliziune.contracts.review import Mode
 from coliziune.db import apply_migrations, connect
-from coliziune.tools.store import FIXTURE_CORPUS
 
 MODES: tuple[str, ...] = get_args(Mode)
 
@@ -537,16 +536,22 @@ def tools_serve(
         bool, typer.Option("--fake", help="Serve a corpus SQL fixture from memory, without Postgres")
     ] = False,
     corpus: Annotated[
-        Path, typer.Option(help="Corpus SQL fixture for --fake", exists=True, dir_okay=False)
-    ] = FIXTURE_CORPUS,
+        Path | None,
+        typer.Option(help="Corpus SQL fixture for --fake (default: tests/fixtures/corpus/cp-sample.sql)"),
+    ] = None,
 ) -> None:
     """Serve the MCP tools over stdio, or over streamable HTTP with --http."""
     from coliziune.tools.server import fake_server
+    from coliziune.tools.store import FIXTURE_CORPUS_PATH
 
     if not fake:
         typer.echo("error: the tools over Postgres are not built yet; use --fake", err=True)
         raise typer.Exit(1)
-    server = fake_server(corpus)
+    path = corpus or FIXTURE_CORPUS_PATH
+    if not path.is_file():
+        typer.echo(f"error: no corpus fixture at {path}", err=True)
+        raise typer.Exit(1)
+    server = fake_server(path)
     if http is None:
         server.run("stdio")  # stdout carries the protocol: print nothing else there
         return
