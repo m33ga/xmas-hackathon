@@ -2,7 +2,6 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from conftest import CHANGE_SET, PROPOSAL_DRAFT
 from pydantic import ValidationError
 
 from coliziune.contracts import (
@@ -16,6 +15,7 @@ from coliziune.contracts import (
     bill_change_set_id,
     manual_change_set_id,
 )
+from tests.contracts.examples import CHANGE_SET, PROPOSAL_DRAFT
 
 AUTHOR = "5d0e6f1a-2b3c-4d5e-8f90-a1b2c3d4e5f6"
 

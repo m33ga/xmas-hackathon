@@ -1,10 +1,10 @@
 from typing import Any
 
 import pytest
-from conftest import FINDING, REVIEW_RESULT, RUN_RESULT_LINE
 from pydantic import ValidationError
 
 from coliziune.contracts import Finding, ReviewResult, RunResultLine, risk_score
+from tests.contracts.examples import FINDING, REVIEW_RESULT, RUN_RESULT_LINE
 
 
 def findings(high: int = 0, medium: int = 0, low: int = 0) -> list[Finding]:

@@ -4,17 +4,6 @@ import json
 from typing import Any
 
 import pytest
-from conftest import (
-    AMENDMENT_OP,
-    CHANGE_SET,
-    FINDING,
-    GOLDEN_CASE,
-    PROPOSAL_DRAFT,
-    REVIEW_REQUEST,
-    REVIEW_RESULT,
-    RUN_RESULT_LINE,
-    UNPARSED,
-)
 from pydantic import BaseModel, ValidationError
 
 from coliziune.contracts import (
@@ -27,6 +16,17 @@ from coliziune.contracts import (
     ReviewRequest,
     ReviewResult,
     RunResultLine,
+)
+from tests.contracts.examples import (
+    AMENDMENT_OP,
+    CHANGE_SET,
+    FINDING,
+    GOLDEN_CASE,
+    PROPOSAL_DRAFT,
+    REVIEW_REQUEST,
+    REVIEW_RESULT,
+    RUN_RESULT_LINE,
+    UNPARSED,
 )
 
 EXAMPLES: list[tuple[type[BaseModel], dict[str, Any]]] = [

@@ -1,10 +1,10 @@
 from typing import Any
 
 import pytest
-from conftest import AMENDMENT_OP
 from pydantic import ValidationError
 
 from coliziune.contracts import AmendmentOp, Position
+from tests.contracts.examples import AMENDMENT_OP
 
 
 def op(**changes: Any) -> dict[str, Any]:
