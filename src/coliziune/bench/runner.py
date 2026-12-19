@@ -95,8 +95,13 @@ def execute_matrix(
     progress: Callable[[str], None] = print,
     reviewer: Callable[..., Any] = run_review,
     check_tools: bool = True,
+    shard_index: int = 0,
+    shard_count: int = 1,
 ) -> dict[str, int]:
-    cases = read_cases(golden, split)
+    all_cases = read_cases(golden, split)
+    if not 0 <= shard_index < shard_count <= len(all_cases):
+        raise ValueError("shard index must be 0-based and shard count cannot exceed case count")
+    cases = all_cases[shard_index::shard_count]
     if not models or not modes or repeats < 1 or not corpus_snapshot.strip():
         raise ValueError("models, modes, repeats and corpus snapshot are required")
     if len(set(models)) != len(models) or len(set(modes)) != len(modes):
@@ -116,6 +121,9 @@ def execute_matrix(
         "split": split,
         "repeats": repeats,
         "case_ids": [case.id for case in cases],
+        "all_case_ids": [case.id for case in all_cases],
+        "shard_index": shard_index,
+        "shard_count": shard_count,
         "corpus_snapshot": corpus_snapshot,
         "tools_url": url,
     }
