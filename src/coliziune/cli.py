@@ -682,6 +682,44 @@ def corpus_verify(
     typer.echo(f"wrote {out}")
 
 
+@corpus_app.command("import-snapshot")
+def corpus_import_snapshot(
+    act: Annotated[str, typer.Option(help="Act code, e.g. cp")] = "cp",
+    file: Annotated[
+        Path | None,
+        typer.Option(help="Snapshot text, with its .json next to it (default: the committed snapshot)"),
+    ] = None,
+    raw_dir: Annotated[
+        Path | None, typer.Option(help="Raw store folder (default RAW_DIR or data/raw)")
+    ] = None,
+    replay: Annotated[
+        bool,
+        typer.Option("--replay", help="Then replay the amending laws in force after the snapshot's day"),
+    ] = False,
+) -> None:
+    """Backup corpus: add the State Register's consolidated text of an act; logs a pipeline_run.
+
+    A fallback for when the gazette pipeline is unavailable or incomplete, not the source of truth.
+    """
+    import json
+
+    from coliziune.corpus import snapshot
+    from coliziune.corpus.store import NewerVersions
+    from coliziune.db import record_run
+    from coliziune.sources.raw import RawStore, raw_root
+
+    store = RawStore(raw_dir or raw_root())
+    with connect(autocommit=True) as conn, record_run(conn, snapshot.JOB) as run:
+        try:
+            stats = snapshot.import_snapshot(conn, store, act, file, replay=replay)
+        except (snapshot.MissingSnapshot, NewerVersions, ValueError) as error:
+            run.error = str(error)
+            typer.echo(f"error: {error}", err=True)
+            raise typer.Exit(1) from None
+        run.stats = stats.as_dict()
+    typer.echo(json.dumps(run.stats, ensure_ascii=False, indent=2))
+
+
 bench_app = typer.Typer(help="Local benchmark matrix and reproducible report.", no_args_is_help=True)
 app.add_typer(bench_app, name="bench")
 

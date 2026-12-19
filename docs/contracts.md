@@ -51,7 +51,7 @@ Postgres 16 with extensions `vector` and `unaccent`. Migrations live in `db/migr
 ```sql
 create table source_document (
   sha256        text primary key,
-  source        text not null,            -- 'monitorul' | 'parlament'
+  source        text not null,            -- 'monitorul' | 'parlament' | 'registru' (State Register snapshot)
   url           text not null,
   retrieved_at  timestamptz not null,
   media_type    text not null,
@@ -60,7 +60,7 @@ create table source_document (
 
 create table act (
   id               text primary key,      -- 'cp', 'lege-2024-1'
-  kind             text not null,         -- 'code' | 'law' | 'decision' | 'constitution' | ...
+  kind             text not null,         -- 'code' | 'law' | 'decision' | 'constitution' | 'snapshot' | ...
   number           text,
   adopted_on       date,
   published_on     date,
@@ -83,7 +83,7 @@ create table provision_version (
   valid_from     date not null,
   valid_to       date,                    -- null while in force
   text           text not null,           -- empty when repealed
-  amended_by     text references act,     -- null for the base text
+  amended_by     text references act,     -- null for the base text; a `snapshot` act (`registru-2019-985`) for the backup corpus
   content_hash   text not null,
   primary key (provision_id, valid_from)
 );
@@ -450,6 +450,7 @@ One entry point, `coliziune`, with a group per workstream. The scheduler only ca
 | `coliziune gazette sync [--since DATE] [--until DATE] [--limit N]` | Workstream 1 |
 | `coliziune corpus rebuild --act cp` | Workstream 1 |
 | `coliziune corpus index [--changed-only]` | Workstream 1 |
+| `coliziune corpus import-snapshot --act cp [--file F] [--replay]` (backup corpus, never scheduled) | Workstream 1 |
 | `coliziune bills sync` | Workstream 2 |
 | `coliziune tools serve [--http PORT]` | Workstream 3 |
 | `coliziune api serve` | Workstream 4 |

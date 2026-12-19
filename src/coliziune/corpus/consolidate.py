@@ -173,7 +173,9 @@ def store_replay(
         new = sorted(replay.new_provisions(), key=lambda n: n.id.count("/"))
         with conn.cursor() as cur:
             cur.executemany(
-                "insert into provision (id, act_id, parent_id, ordinal, heading) values (%s, %s, %s, %s, %s)",
+                "insert into provision (id, act_id, parent_id, ordinal, heading) values (%s, %s, %s, %s, %s)"
+                # A unit new to the replayed text may be stored already, e.g. repealed before a snapshot
+                " on conflict (id) do update set ordinal = excluded.ordinal, heading = excluded.heading",
                 [(n.id, act, n.parent, ordinals[n.id], n.heading) for n in new],
             )
             cur.executemany(

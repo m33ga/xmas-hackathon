@@ -154,6 +154,18 @@ ngrok http 8000
 
 ngrok prints the public `https://....ngrok-free.app` URL; the API is at `<url>/api/v1`. Reading is open to anyone with the URL, writing needs a member token. Stop ngrok when the demo is over.
 
+## Backup corpus
+
+The corpus comes from our gazette pipeline: `gazette sync`, then `corpus rebuild --act cp` (the 2009 republication and every amending law since). When that pipeline is unavailable or incomplete, for example before the gazette backfill reaches recent years, load the backup corpus instead:
+
+```
+uv run coliziune corpus import-snapshot --act cp            # on top of the base text, or alone on an empty database
+uv run coliziune corpus rebuild --act cp --base-only        # optional: the 2009 base text first, for the history before 2019
+uv run coliziune corpus import-snapshot --act cp --replay   # then the laws in force after 2019-01-12 from the stored gazette issues
+```
+
+It adds the consolidated text of the Criminal Code as published in the State Register (Registrul de stat al actelor juridice), in force from 2019-01-12, committed in `corpus/snapshots/md-cp/`. Its versions are credited to the act `registru-2019-985` (kind `snapshot`), so they are never mistaken for our own consolidation. It is a fallback, not the source of truth, and is never scheduled. Running it again replaces only its own versions; it refuses to go under newer versions written by anything else. `--replay` then replays the amending laws in force after the snapshot's day on top of it (replacing earlier replays of those laws); it refuses after a full `corpus rebuild`, whose replay of the laws before 2019 it would overwrite. A later `corpus rebuild` replaces the act and drops the snapshot: import it again afterwards.
+
 ## Troubleshooting
 
 | Symptom | Cause and fix |
