@@ -695,6 +695,11 @@ def bench_run(
     split: str = "smoke",
     repeats: Annotated[int, typer.Option(min=1)] = 3,
     run_id: str = "local-smoke",
+    shard_index: Annotated[int, typer.Option(min=0)] = 0,
+    shard_count: Annotated[int, typer.Option(min=1)] = 1,
+    verify_corpus: Annotated[
+        bool, typer.Option(help="Check local Postgres fingerprint before and after")
+    ] = False,
 ) -> None:
     """Run or resume a model/mode/case matrix, recording every trial."""
     import re
@@ -708,7 +713,18 @@ def bench_run(
         raise typer.BadParameter("unknown mode or split")
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", run_id):
         raise typer.BadParameter("run id must be a safe directory name")
+
+    def check_snapshot() -> None:
+        from coliziune.bench.snapshot import fingerprint_corpus
+
+        with connect() as conn:
+            actual, _ = fingerprint_corpus(conn)
+        if actual != corpus_snapshot:
+            raise ValueError(f"local corpus fingerprint differs: {actual}")
+
     try:
+        if verify_corpus:
+            check_snapshot()
         counts = execute_matrix(
             Path("bench/runs") / run_id,
             golden,
@@ -719,7 +735,11 @@ def bench_run(
             repeats,
             corpus_snapshot,
             progress=typer.echo,
+            shard_index=shard_index,
+            shard_count=shard_count,
         )
+        if verify_corpus:
+            check_snapshot()
     except (ValueError, KeyError, ServiceUnavailable) as error:
         typer.echo(f"error: {error}", err=True)
         raise typer.Exit(1) from None
@@ -736,4 +756,33 @@ def bench_report(run_id: str, out: Path = Path("docs/benchmark.md")) -> None:
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", run_id):
         raise typer.BadParameter("run id must be a safe directory name")
     out.write_text(report(Path("bench/runs") / run_id), encoding="utf-8")
+    typer.echo(f"wrote {out}")
+
+
+@bench_app.command("snapshot")
+def bench_snapshot() -> None:
+    """Fingerprint the actual corpus/index on this machine; no proposal or user data is read."""
+    import json
+
+    from coliziune.bench.snapshot import fingerprint_corpus
+
+    with connect() as conn:
+        fingerprint, counts = fingerprint_corpus(conn)
+    typer.echo(json.dumps({"fingerprint": fingerprint, "counts": counts}, indent=2))
+
+
+@bench_app.command("compare")
+def bench_compare(
+    runs: Annotated[list[Path], typer.Argument(help="Independent worker run directories")],
+    out: Path = Path("docs/benchmark-comparison.md"),
+) -> None:
+    """Compare matching worker runs and refuse duplicates or mismatched corpora."""
+    from coliziune.bench.compare import compare
+
+    try:
+        rendered = compare(runs)
+    except (ValueError, OSError, KeyError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(1) from None
+    out.write_text(rendered, encoding="utf-8")
     typer.echo(f"wrote {out}")
