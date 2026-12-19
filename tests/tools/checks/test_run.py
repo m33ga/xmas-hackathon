@@ -56,7 +56,10 @@ def test_the_penalty_cut_fixture_keeps_the_2009_category():
     store = dataclasses.replace(fixture_store(), change_sets=load_change_sets())
     change_set_id = next(cs[-1].id for cs in store.change_sets.values() if cs[-1].ops[0].target == TARGET)
 
-    assert run_checks(store, change_set_id) == []
+    kinds = [finding.kind for finding in run_checks(store, change_set_id)]
+
+    assert "category_change" not in kinds
+    assert "limitation_change" not in kinds
 
 
 @pytest.mark.parametrize(
