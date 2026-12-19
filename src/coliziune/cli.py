@@ -377,3 +377,78 @@ def api_serve(
     from coliziune.api.app import create_app
 
     uvicorn.run(create_app(), host=host, port=port, proxy_headers=False)
+
+
+ops_app = typer.Typer(help="The daily pipeline, its run log and the static export.", no_args_is_help=True)
+app.add_typer(ops_app, name="ops")
+
+
+@ops_app.command("daily")
+def ops_daily(
+    schedule: Annotated[Path, typer.Option(help="Pipeline steps", exists=True)] = Path(
+        "config/schedule.yaml"
+    ),
+) -> None:
+    """Run the daily pipeline once; exits 1 if a step failed."""
+    import json
+
+    from coliziune.ops.daily import load_schedule, run_daily
+
+    with connect(autocommit=True) as conn:
+        results = run_daily(conn, load_schedule(schedule))
+    typer.echo(json.dumps(results, ensure_ascii=False, indent=2))
+    if any(r["outcome"] == "failed" for r in results.values()):
+        raise typer.Exit(1)
+
+
+@ops_app.command("schedule")
+def ops_schedule(
+    at: Annotated[str, typer.Option(help="Local time to run the daily pipeline, HH:MM")] = "02:00",
+    schedule: Annotated[Path, typer.Option(help="Pipeline steps", exists=True)] = Path(
+        "config/schedule.yaml"
+    ),
+) -> None:
+    """Stay running and run the daily pipeline every day at a fixed time."""
+    from datetime import datetime
+
+    from coliziune.ops.daily import load_schedule, next_run, run_daily, sleep_until
+
+    while True:
+        moment = next_run(at, datetime.now())
+        typer.echo(f"next daily run at {moment:%Y-%m-%d %H:%M}")
+        sleep_until(moment)
+        with connect(autocommit=True) as conn:
+            results = run_daily(conn, load_schedule(schedule))
+        typer.echo(", ".join(f"{name} {r['outcome']}" for name, r in results.items()))
+
+
+@ops_app.command("runs")
+def ops_runs(
+    job: Annotated[str | None, typer.Option(help="Only this job, e.g. daily or review-queue")] = None,
+    limit: Annotated[int, typer.Option(help="How many runs")] = 20,
+) -> None:
+    """Show the pipeline run log, newest first."""
+    from coliziune.api.reads import list_runs
+
+    with connect() as conn:
+        for run in list_runs(conn, job, limit):
+            took = (
+                f"{(run['finished_at'] - run['started_at']).total_seconds():.0f}s"
+                if run["finished_at"]
+                else "running"
+            )
+            state = f"error: {run['error']}" if run["error"] else "ok"
+            typer.echo(f"{run['id']}\t{run['started_at']:%Y-%m-%d %H:%M}\t{run['job']}\t{took}\t{state}")
+
+
+@ops_app.command("export")
+def ops_export(
+    out: Annotated[Path, typer.Option(help="Folder to write")] = Path("data/export"),
+) -> None:
+    """Write public bills, proposals and reviews as static JSON laid out like the API; logs a pipeline_run."""
+    from coliziune.db import record_run
+    from coliziune.ops.export import export
+
+    with connect(autocommit=True) as conn, record_run(conn, "export") as run:
+        run.stats = export(conn, out)
+    typer.echo(", ".join(f"{key} {value}" for key, value in run.stats.items()))

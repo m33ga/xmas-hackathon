@@ -34,6 +34,8 @@ Stored change sets are reviewed through the queue: `coliziune reviews queue <id>
 
 The HTTP API is `uv run coliziune api serve` (docs at http://127.0.0.1:8000/api/v1/docs). Reading is open; writing needs a member token from `uv run coliziune members add --name "Ana"`, printed once, sent as `Authorization: Bearer <token>`.
 
+The daily pipeline is `uv run coliziune ops daily`: the steps in `config/schedule.yaml` run in order as separate commands, with logs in `data/logs/<date>/`. To run it unattended, keep `uv run coliziune ops schedule --at 02:00` running (or schedule `ops daily` with cron or Windows Task Scheduler). `uv run coliziune ops runs` shows the run log.
+
 Tests are packages: shared test data goes in a module such as `tests/<area>/examples.py`, never imported from `conftest.py`.
 
 The code layout and import rules are in [.ai-factory/ARCHITECTURE.md](.ai-factory/ARCHITECTURE.md). New tables go in a new numbered file in `db/migrations/`; never edit a migration that is already on `main`.

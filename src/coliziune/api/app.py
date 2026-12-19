@@ -175,25 +175,19 @@ def create_app(
 
     @app.get(f"{PREFIX}/reviews/{{review_id}}", tags=["reviews"])
     def review(review_id: UUID, conn: Db) -> dict[str, Any]:
-        row = _found(get_review(conn, review_id), f"no review {review_id}")
-        return {
-            "review_id": row.id,
-            "change_set_id": row.change_set_id,
-            "revision": row.revision,
-            "model": row.model,
-            "mode": row.mode,
-            "status": row.status,
-            "created_at": row.created_at,
-            "finished_at": row.finished_at,
-            "error": row.error,
-            "result": row.result.model_dump(mode="json") if row.result else None,
-        }
+        return reads.review_json(_found(get_review(conn, review_id), f"no review {review_id}"))
 
     @app.get(f"{PREFIX}/proposals", tags=["proposals"])
     def proposals(
         conn: Db, author: UUID | None = None, page: Annotated[int, Query(ge=1)] = 1
     ) -> dict[str, Any]:
         return reads.list_proposals(conn, author, page)
+
+    @app.get(f"{PREFIX}/runs", tags=["health"])
+    def runs(
+        conn: Db, job: str | None = None, limit: Annotated[int, Query(ge=1, le=200)] = 50
+    ) -> list[dict[str, Any]]:
+        return reads.list_runs(conn, job, limit)
 
     @app.get(f"{PREFIX}/members/{{member_id}}", tags=["members"])
     def member_profile(member_id: UUID, conn: Db) -> dict[str, Any]:
