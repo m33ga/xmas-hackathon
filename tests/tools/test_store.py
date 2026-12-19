@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 
 from coliziune.contracts import ProvisionVersion
-from coliziune.tools.store import MemoryStore, Provision, enclosing_ids
+from coliziune.tools.store import MemoryStore, Provision, enclosing_ids, load_sql_fixture
 from tests.tools.examples import BASE, TODAY, fixture_store
 
 
@@ -67,6 +67,14 @@ def test_children_skip_units_repealed_before_2009(store: MemoryStore):
 
 def test_children_of_a_leaf_are_empty(store: MemoryStore):
     assert store.children("md/cp/art-60/alin-1/lit-a") == []
+
+
+def test_fixture_may_skip_rows_already_loaded(tmp_path):
+    sql = tmp_path / "corpus.sql"
+    row = "insert into act (id, kind, title) values ('cp', 'code', 'Codul penal')"
+    sql.write_text(f"{row};\n{row} on conflict (id) do nothing;\n", encoding="utf-8")
+
+    assert list(load_sql_fixture(sql).acts) == ["cp"]
 
 
 def test_enclosing_ids_innermost_first():

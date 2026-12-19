@@ -20,13 +20,18 @@ FIXTURE_CORPUS = Path("tests/fixtures/corpus/cp-sample.sql")
 """The WS1 corpus fixture, relative to the repository root."""
 
 _TABLES = """
-create table source_document (sha256, source, url, retrieved_at, media_type, path);
-create table act (id, kind, number, adopted_on, published_on, in_force_on, gazette_ref, title, source_sha256);
-create table provision (id, act_id, parent_id, ordinal, heading);
-create table provision_version (provision_id, valid_from, valid_to, text, amended_by, content_hash);
+create table source_document (sha256 primary key, source, url, retrieved_at, media_type, path);
+create table act (
+  id primary key, kind, number, adopted_on, published_on, in_force_on, gazette_ref, title, source_sha256
+);
+create table provision (id primary key, act_id, parent_id, ordinal, heading);
+create table provision_version (
+  provision_id, valid_from, valid_to, text, amended_by, content_hash, primary key (provision_id, valid_from)
+);
 create table reference (from_provision, from_valid_from, to_provision, citation);
 """
-"""The corpus tables of contract 2 without types or keys: SQLite only has to hold the fixture rows."""
+"""The corpus tables of contract 2 with their primary keys but without types: SQLite only has to hold the
+fixture rows, and the keys let a fixture use `on conflict (...) do nothing` as it would in Postgres."""
 
 
 @dataclass(frozen=True, slots=True)
