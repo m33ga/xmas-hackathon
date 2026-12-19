@@ -103,6 +103,8 @@ def test_2009_criminal_code_reads_in_order(code_2009) -> None:
     texts = [line.text for line in code_2009.lines]
     start = texts.index("Articolul 16. Clasificarea infracţiunilor")
     assert code_2009.lines[start].bold and not code_2009.lines[start + 1].bold
+    note = next(line for line in code_2009.lines if "Republicat în temeiul" in line.text)
+    assert note.size < code_2009.lines[start + 1].size  # the republication footnote is in small type
     assert texts[start + 1].startswith("(1) În funcţie de caracterul şi gradul prejudiciabil")
     headings = [t for t in texts if re.match(r"^Articolul \d+[¹²³⁴⁵⁶⁷⁸⁹⁰]*\. ", t)]
     assert len(headings) > 400

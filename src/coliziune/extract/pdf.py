@@ -43,6 +43,8 @@ class Line:
     text: str
     bold: bool = False
     """Most of the line is set in a bold font (headings: article captions, parts, chapters)."""
+    size: float = 0.0
+    """The most common font size in the line; footnotes are smaller than the body text."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,9 +76,9 @@ def page_words(chars: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
     body = Counter(round(c["size"], 1) for c in chars).most_common(1)[0][0]
     words = extract_words(mark_superscripts(chars, body), return_chars=True)
     for word in words:  # a word may mix fonts (a ţ from another font), so boldness is counted per char
-        word["bold"] = sum("Bold" in str(c.get("fontname", "")) for c in word.pop("chars")) * 2 > len(
-            word["text"]
-        )
+        letters = word.pop("chars")
+        word["bold"] = sum("Bold" in str(c.get("fontname", "")) for c in letters) * 2 > len(word["text"])
+        word["size"] = Counter(round(c["size"], 1) for c in letters).most_common(1)[0][0]
     return words
 
 
@@ -166,4 +168,8 @@ def reading_order(words: Sequence[dict[str, Any]], width: float, page: int = 1) 
 def _line(page: int, column: int, words: Sequence[dict[str, Any]]) -> Line:
     text = " ".join(w["text"] for w in words)
     bold = sum(len(w["text"]) for w in words if w.get("bold"))
-    return Line(page, column, words[0]["top"], text, bold * 2 > len(text.replace(" ", "")))
+    sizes: Counter[float] = Counter()
+    for w in words:
+        sizes[float(w.get("size", 0.0))] += len(w["text"])
+    size = sizes.most_common(1)[0][0]
+    return Line(page, column, words[0]["top"], text, bold * 2 > len(text.replace(" ", "")), size)
