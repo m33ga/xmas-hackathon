@@ -128,6 +128,16 @@ create table gazette_issue (
   checked_at     timestamptz not null
 );
 
+-- Workstream 1: an adopted bill linked to the law it became, filled by `gazette sync` (0006)
+create table bill_act (
+  bill_id     uuid primary key references bill,
+  act_id      text not null,               -- 'lege-2026-287'
+  issue_id    int not null references gazette_issue,
+  entry       int not null,                -- number of the law in the issue's contents
+  gazette_ref text not null,               -- 'MO645-648/15.12.2026 art.669'
+  linked_at   timestamptz not null
+);
+
 -- Workstream 2
 create table bill (
   id                  uuid primary key,   -- Parliament portal id

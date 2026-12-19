@@ -306,6 +306,9 @@ def gazette_sync(
             conn, client, store, since=first, until=last, limit=limit, refetch=refetch
         )
         run.stats = stats.as_dict()
+        from coliziune.sources.monitorul.bill_links import link_bills
+
+        run.stats["bill_links"] = link_bills(conn).as_dict()
         if stats.failed:
             run.error = f"{len(stats.failed)} issue(s) failed"
     typer.echo(json.dumps(run.stats, ensure_ascii=False, indent=2))
