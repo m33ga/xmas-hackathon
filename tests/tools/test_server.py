@@ -11,14 +11,15 @@ from pydantic_ai.mcp import MCPToolset
 from typer.testing import CliRunner
 
 from coliziune.cli import app
-from coliziune.contracts import CitingHit, ProvisionView
-from coliziune.harness.retrieval import parse_hits
+from coliziune.contracts import ChangeSet, CitingHit, ProvisionView
+from coliziune.harness.retrieval import parse_hits, retrieve
 from coliziune.tools.server import fake_server
 from coliziune.tools.store import FIXTURE_CORPUS
 from tests.tools.examples import ROOT
 
 CORPUS = ROOT / FIXTURE_CORPUS
-TOOLS = {"get_provision", "who_cites", "search_text"}
+TOOLS = {"get_provision", "who_cites", "search_text", "search_semantic"}
+PENALTY_CUT = ROOT / "tests" / "fixtures" / "changesets" / "manual-cp-326-penalty-cut.json"
 
 
 @pytest.fixture(scope="module")
@@ -69,6 +70,23 @@ def test_search_text_results_parse_like_the_harness_reads_them(server: MCPServer
     hits = parse_hits(raw)
     assert hits[0].id == "md/cp/art-326"
     assert len(hits) == 3
+
+
+def test_search_semantic_over_mcp(server: MCPServer):
+    raw = call(server, "search_semantic", {"query": "persoana bolnava psihic", "limit": 2})
+
+    hits = parse_hits(raw)
+    assert len(hits) == 2
+    assert hits[0].id.startswith("md/cp/art-95")
+
+
+def test_harness_rag_retrieval_runs_on_the_fake(server: MCPServer):
+    change_set = ChangeSet.model_validate_json(PENALTY_CUT.read_text(encoding="utf-8"))
+
+    hits = asyncio.run(retrieve(MCPToolset(server), change_set, limit=3))
+
+    assert hits[0].id.startswith("md/cp/art-326")
+    assert all(hit.version.endswith("@2009-04-14") for hit in hits)
 
 
 @pytest.mark.parametrize(

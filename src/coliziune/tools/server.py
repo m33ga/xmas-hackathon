@@ -53,6 +53,15 @@ def build_server(store: Store, name: str = SERVER_NAME) -> MCPServer:
         with _tool_errors():
             return search.search_text(store, query, act, as_of, limit)
 
+    @server.tool()
+    def search_semantic(
+        query: str, act: str | None = None, as_of: date | None = None, limit: int = search.DEFAULT_LIMIT
+    ) -> list[SearchHit]:
+        """Search by meaning over the provisions in force on `as_of`, most similar first: finds provisions
+        that say the same thing in other words. `act` limits the search to one act, for example cp."""
+        with _tool_errors():
+            return search.search_semantic(store, query, act, as_of, limit)
+
     return server
 
 

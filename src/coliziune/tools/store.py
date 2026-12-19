@@ -7,13 +7,14 @@ and the rows are copied into Python objects.
 """
 
 import sqlite3
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Protocol
 
 from coliziune.contracts import ProvisionId, ProvisionVersion
-from coliziune.tools import fulltext
+from coliziune.tools import fulltext, similarity
 
 FIXTURE_CORPUS = Path("tests/fixtures/corpus/cp-sample.sql")
 """The WS1 corpus fixture, relative to the repository root."""
@@ -101,6 +102,13 @@ class Store(Protocol):
         """
         ...
 
+    def search_semantic(self, query: str, as_of: date, act: str | None, limit: int) -> list[TextMatch]:
+        """Search by meaning over the versions in force on `as_of`, most similar first, at most `limit`.
+
+        Matches have no position in the text (`start` is -1): the whole provision is similar.
+        """
+        ...
+
 
 @dataclass
 class MemoryStore:
@@ -145,20 +153,39 @@ class MemoryStore:
         stems = fulltext.query_stems(query)
         if not stems:
             return []
-        ranked: list[tuple[float, tuple[str, tuple[int, ...]], TextMatch]] = []
+        found = []
+        for _, version, heading in self._in_force(as_of, act):
+            match = fulltext.find(stems, heading, version.text)
+            if match is not None:
+                found.append(TextMatch(version=version, score=match.score, start=match.start, end=match.end))
+        return self._best(found, limit)
+
+    def search_semantic(self, query: str, as_of: date, act: str | None, limit: int) -> list[TextMatch]:
+        """Search by letter-trigram similarity (`similarity`), a stand-in for embeddings."""
+        if not query.strip():
+            return []
+        found = []
+        for _, version, heading in self._in_force(as_of, act):
+            score = similarity.similarity(query, f"{heading or ''} {version.text}")
+            if score > 0:
+                found.append(TextMatch(version=version, score=score, start=-1, end=-1))
+        return self._best(found, limit)
+
+    def _in_force(
+        self, as_of: date, act: str | None
+    ) -> Iterator[tuple[Provision, ProvisionVersion, str | None]]:
+        """Each provision of `act` (or of every act) with text in force on `as_of`, and its heading."""
         for provision in self.provisions.values():
             if act is not None and provision.act_id != act:
                 continue
             version = self.version_at(provision.id, as_of)
-            if version is None or not version.text:
-                continue
-            match = fulltext.find(stems, inherited_heading(self, provision), version.text)
-            if match is None:
-                continue
-            found = TextMatch(version=version, score=match.score, start=match.start, end=match.end)
-            ranked.append((-match.score, document_order(self, provision.id), found))
-        ranked.sort(key=lambda item: item[:2])
-        return [found for _, _, found in ranked[:limit]]
+            if version is not None and version.text:
+                yield provision, version, inherited_heading(self, provision)
+
+    def _best(self, found: list[TextMatch], limit: int) -> list[TextMatch]:
+        """The `limit` best matches: highest score first, then in the order of the law."""
+        ranked = sorted(found, key=lambda m: (-m.score, document_order(self, m.version.provision_id)))
+        return ranked[:limit]
 
 
 def inherited_heading(store: Store, provision: Provision) -> str | None:

@@ -3,13 +3,19 @@ from datetime import date
 import pytest
 
 from coliziune.tools.fulltext import Match, fold, query_stems
-from coliziune.tools.search import search_text
+from coliziune.tools.search import search_semantic, search_text
+from coliziune.tools.similarity import similarity
 from tests.tools.examples import TODAY, fixture_store
 
 
 def found(query: str, **kwargs) -> list[str]:
     kwargs.setdefault("as_of", TODAY)
     return [hit.id for hit in search_text(fixture_store(), query, **kwargs)]
+
+
+def similar(query: str, **kwargs) -> list[str]:
+    kwargs.setdefault("as_of", TODAY)
+    return [hit.id for hit in search_semantic(fixture_store(), query, **kwargs)]
 
 
 def test_heading_words_find_the_article():
@@ -90,3 +96,43 @@ def test_more_distinct_words_always_score_higher():
     one_word_many_times = Match(words=1, occurrences=50, start=0, end=1)
 
     assert two_words.score > one_word_many_times.score
+
+
+def test_semantic_search_finds_other_word_forms_without_diacritics():
+    assert similar("persoana bolnava psihic eliberata de pedeapsa")[0] == "md/cp/art-95/alin-1"
+    assert similar("clasificarea infractiunilor dupa gravitate")[0].startswith("md/cp/art-16/")
+
+
+def test_semantic_hits_show_the_start_of_the_provision():
+    [hit] = search_semantic(
+        fixture_store(), "trafic de influenta asupra unui functionar", as_of=TODAY, limit=1
+    )
+
+    assert hit.id == "md/cp/art-326/alin-1"
+    assert hit.version == "md/cp/art-326/alin-1@2009-04-14"
+    assert hit.heading == "Traficul de influență"
+    assert hit.snippet.startswith("(1) Primirea sau extorcarea de bani")
+    assert 0 < hit.score <= 1
+
+
+def test_semantic_ranking_differs_from_full_text():
+    query = "trafic de influență"
+
+    assert similar(query, limit=5) != found(query, limit=5)
+
+
+def test_semantic_search_filters_and_limits():
+    assert len(similar("prescripția", limit=3)) == 3
+    assert similar("prescripția", act="cc") == []
+    assert similar("prescripția", as_of=date(2009, 4, 13)) == []
+    assert similar("   ") == []
+
+
+def test_semantic_search_rejects_bad_arguments():
+    with pytest.raises(ValueError):
+        search_semantic(fixture_store(), "prescripția", as_of=TODAY, limit=0)
+
+
+def test_similarity_ignores_case_diacritics_and_spelling():
+    assert similarity("PÎNĂ LA", "până la") == pytest.approx(1.0)
+    assert similarity("abc", "xyz") == 0.0
