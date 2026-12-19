@@ -81,10 +81,12 @@ A contract model and a pure function that uses it:
 from typing import Literal
 from pydantic import BaseModel
 
+
 class AmendmentSource(BaseModel):
     act: str
     unit: str
     quote: str
+
 
 class AmendmentOp(BaseModel):
     schema_version: Literal[1] = 1
@@ -93,7 +95,7 @@ class AmendmentOp(BaseModel):
     text: str | None = None
     position: dict[str, str] | None = None
     find: str | None = None
-    source: AmendmentSource
+    source: AmendmentSource | None = None  # None for ops built from manual edits
     confidence: Literal["rule", "model", "unparsed"]
 ```
 
@@ -101,7 +103,10 @@ class AmendmentOp(BaseModel):
 # src/coliziune/tools/checks/category.py
 from coliziune.contracts import Finding, ProvisionVersion
 
-def category_change(before: ProvisionVersion, after: ProvisionVersion, art16: ProvisionVersion) -> Finding | None:
+
+def category_change(
+    before: ProvisionVersion, after: ProvisionVersion, art16: ProvisionVersion
+) -> Finding | None:
     old, new = max_penalty_years(before.text), max_penalty_years(after.text)
     if old is None or new is None:
         return None
@@ -126,6 +131,7 @@ from pydantic_ai.mcp import MCPServerStreamableHTTP
 
 from coliziune.contracts import ReviewFindings
 from coliziune.harness.registry import build_model
+
 
 def review_agent(model_id: str, tools_url: str) -> Agent[None, ReviewFindings]:
     return Agent(

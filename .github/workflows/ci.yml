@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:0.8.0-pg16
+        env:
+          POSTGRES_DB: coliziune
+          POSTGRES_USER: coliziune
+          POSTGRES_PASSWORD: coliziune
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U coliziune -d coliziune"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgresql://coliziune:coliziune@127.0.0.1:5432/coliziune
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - name: Unit tests
+        run: uv run pytest -q
+      - name: Integration tests
+        run: uv run pytest -q -m integration
+      - name: CLI migrates a fresh database
+        run: uv run coliziune db migrate
