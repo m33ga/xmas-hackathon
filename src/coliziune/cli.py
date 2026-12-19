@@ -57,11 +57,14 @@ def reviews_run(
     model: Annotated[str, typer.Option(help="Model id from the model registry")],
     mode: Annotated[str, typer.Option(help="bare, rag or harness")] = "bare",
     out: Annotated[Path | None, typer.Option(help="Write the review result JSON here")] = None,
+    tool_budget: Annotated[
+        int, typer.Option(min=0, help="Tool calls the model may make in harness mode")
+    ] = 8,
 ) -> None:
     """Review one change set file with one model and print the result (contract 7)."""
     from coliziune.contracts import ChangeSet
     from coliziune.harness import load_models, run_review
-    from coliziune.harness.review import NotReviewable, ServiceUnavailable
+    from coliziune.harness.review import NotReviewable, ReviewFailed, ServiceUnavailable
 
     if mode not in MODES:
         raise typer.BadParameter(f"mode must be one of {', '.join(MODES)}", param_hint="--mode")
@@ -72,8 +75,10 @@ def reviews_run(
     except KeyError:
         raise typer.BadParameter(f"no model {model!r} in the registry", param_hint="--model") from None
     try:
-        result = run_review(parsed, entry, cast(Mode, mode), hardware=registry.hardware)
-    except (NotImplementedError, NotReviewable, ServiceUnavailable) as error:
+        result = run_review(
+            parsed, entry, cast(Mode, mode), hardware=registry.hardware, tool_budget=tool_budget
+        )
+    except (NotImplementedError, NotReviewable, ServiceUnavailable, ReviewFailed) as error:
         typer.echo(f"error: {error}", err=True)
         raise typer.Exit(1) from None
     payload = result.model_dump_json(indent=2)

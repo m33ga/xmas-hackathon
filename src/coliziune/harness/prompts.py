@@ -1,8 +1,11 @@
 """Task text shared by every model and mode. No model-specific wording (docs/evaluation.md, fairness)."""
 
-from coliziune.contracts import AmendmentOp, ChangeSet, SearchHit
+from typing import Any
+
+from coliziune.contracts import AmendmentOp, ChangeSet, Finding, SearchHit
 from coliziune.contracts.acts import ACT_CODES
 from coliziune.contracts.ids import ProvisionId
+from coliziune.harness.results import as_list, result_text
 
 INSTRUCTIONS = """\
 You review draft amendments to the law of the Republic of Moldova.
@@ -85,4 +88,62 @@ def change_set_prompt(change_set: ChangeSet, context: list[SearchHit] | None = N
     if context:
         lines.append("")
         lines.append(context_block(context))
+    return "\n".join(lines)
+
+
+HARNESS_RULES = """
+You also have tools that read the law in force. Use them to check what the change set affects:
+who cites a changed provision, the definitions it relies on, related provisions.
+Every finding must cite at least one version id that appears in this conversation, in the text
+below or in a tool result. Citations you have not seen in a tool result will be removed.
+"""
+
+STRUCTURED_TOOLS_INTRO = """
+To call a tool, answer with {"action": "call", "tool": <name>, "args": {...}}; you get its result as the
+next message. When you are done, answer with {"action": "finish", "review": {...}}.
+Tools:
+"""
+
+
+def tools_block(descriptions: dict[str, str], schemas: dict[str, dict[str, Any]]) -> str:
+    """Tool list for models without native tool calling. `as_of` is left out: the harness sets it."""
+    lines = [STRUCTURED_TOOLS_INTRO.strip()]
+    for name, description in descriptions.items():
+        properties = schemas.get(name, {}).get("properties", {})
+        required = set(schemas.get(name, {}).get("required", []))
+        args = [f"{arg}{'' if arg in required else '?'}" for arg in properties if arg != "as_of"]
+        summary = description.strip().splitlines()[0] if description.strip() else ""
+        lines.append(f"- {name}({', '.join(args)}): {summary}")
+    return "\n".join(lines)
+
+
+def harness_prompt(
+    change_set: ChangeSet,
+    current: dict[str, Any],
+    checks: list[Finding],
+    citing: dict[str, Any],
+    budget: int,
+) -> str:
+    """The change set plus what the procedure fetched before the model's own tool calls."""
+    lines = [change_set_prompt(change_set)]
+    if current:
+        lines += ["", f"Current text of the changed provisions, as of {change_set.base_date}:"]
+        for provision, view in current.items():
+            if isinstance(view, dict) and "version" in view:
+                lines.append(f"- [{view['version']}] {citation(provision)}: «{view.get('text', '')}»")
+            else:
+                lines.append(f"- {citation(provision)}: {result_text(view)}")
+    if checks:
+        lines += ["", "Rule-based checks already found these problems (facts; do not repeat them):"]
+        lines += [f"- {c.severity} {c.kind} on {c.target}: {c.title}" for c in checks]
+    if any(citing.values()):
+        lines += ["", "Provisions that cite the changed ones:"]
+        for provision, hits in citing.items():
+            for hit in as_list(hits):
+                if isinstance(hit, dict):
+                    lines.append(
+                        f"- [{hit.get('version')}] cites {citation(provision)} as "
+                        f"'{hit.get('citation', '')}': «{hit.get('snippet', '')}»"
+                    )
+    lines += ["", f"You may make up to {budget} tool calls to look for other affected provisions."]
     return "\n".join(lines)

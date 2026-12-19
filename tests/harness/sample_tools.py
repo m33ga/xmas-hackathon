@@ -1,5 +1,5 @@
 # ruff: noqa: E501  (test data: provision texts are kept on one line)
-"""A tiny MCP server with the two search tools of contract 5, over a handful of real Criminal Code provisions.
+"""A tiny MCP server with some tools of contract 5, over a handful of real Criminal Code provisions.
 
 Only for testing the harness before the real tool server (workstream 3) exists. Run it alone with
 `uv run python tests/harness/sample_tools.py` (stdio) or `... sample_tools.py --http 8765` (streamable HTTP).
@@ -81,6 +81,63 @@ def search_semantic(
 ) -> list[dict]:
     """Semantic search (character trigram overlap stands in for embeddings here)."""
     return _hits(query, lambda q, t: len(_trigrams(q) & _trigrams(t)) / (1 + len(_trigrams(t))))[:limit]
+
+
+CITING = {
+    "md/cp/art-16/alin-3": [
+        {
+            "from_id": "md/cp/art-60/alin-1",
+            "version": f"md/cp/art-60/alin-1@{BASE}",
+            "citation": "infracțiuni mai puțin grave",
+        },
+    ],
+}
+SAMPLE_CHANGE_SET = "manual-6f1c2a4e-8b1d-4c3e-9a7f-2d5e8b0c1a93"
+"""tests/harness/change_set.json: the only change set the sample checks know."""
+
+
+@server.tool()
+def get_provision(id: str, as_of: str | None = None) -> dict:
+    """One provision as of a date."""
+    for pid, heading, text in PROVISIONS:
+        if pid == id:
+            return {
+                "id": pid,
+                "version": f"{pid}@{BASE}",
+                "act": "cp",
+                "heading": heading,
+                "text": text,
+                "valid_from": BASE,
+                "children": [],
+            }
+    raise ValueError(f"no provision {id}")
+
+
+@server.tool()
+def who_cites(id: str, as_of: str | None = None, limit: int = 20) -> list[dict]:
+    """Provisions that cite the given one."""
+    return [
+        {**hit, "snippet": next(t for p, _, t in PROVISIONS if p == hit["from_id"])}
+        for hit in CITING.get(id, [])
+    ][:limit]
+
+
+@server.tool()
+def run_checks(change_set_id: str) -> list[dict]:
+    """Rule-based findings for a change set."""
+    if change_set_id != SAMPLE_CHANGE_SET:
+        raise ValueError(f"no change set {change_set_id}")
+    return [
+        {
+            "kind": "category_change",
+            "severity": "high",
+            "title": "Infracțiunea trece în altă categorie",
+            "explanation": "Pedeapsa maximă scade de la 7 la 5 ani, deci fapta devine mai puțin gravă (art. 16 alin. (3)).",
+            "target": "md/cp/art-324/alin-1",
+            "citations": [f"md/cp/art-16/alin-3@{BASE}", f"md/cp/art-16/alin-4@{BASE}"],
+            "source": "check",
+        }
+    ]
 
 
 if __name__ == "__main__":

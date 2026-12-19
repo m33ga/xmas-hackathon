@@ -5,9 +5,9 @@ invents a citation is not silently corrected by validation retries. The groundin
 and counts what is not, which is what the benchmark measures.
 """
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from coliziune.contracts.finding import FindingKind, Severity
 
@@ -33,3 +33,24 @@ class ModelReview(BaseModel):
 
 
 OutputMode = Literal["native", "structured"]
+
+
+class Action(BaseModel):
+    """Structured tool calling: one step of the loop the harness runs for models without native tools.
+
+    Flat rather than a union, so a small model writes one simple object: {"action": "call", "tool", "args"}
+    or {"action": "finish", "review"}.
+    """
+
+    action: Literal["call", "finish"]
+    tool: str | None = Field(default=None, description="With 'call': name of one of the listed tools")
+    args: dict[str, Any] = Field(default_factory=dict, description="With 'call': the tool's arguments")
+    review: ModelReview | None = Field(default=None, description="With 'finish': the review")
+
+    @model_validator(mode="after")
+    def _complete(self) -> "Action":
+        if self.action == "call" and not self.tool:
+            raise ValueError("'call' needs 'tool'")
+        if self.action == "finish" and self.review is None:
+            raise ValueError("'finish' needs 'review'")
+        return self

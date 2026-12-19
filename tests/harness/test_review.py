@@ -90,11 +90,6 @@ def test_rag_review_pastes_retrieved_provisions_and_counts_them(tmp_path):
     assert result.risk_score == 36
 
 
-def test_modes_not_built_yet_are_refused(fake_endpoint):
-    with pytest.raises(NotImplementedError):
-        run_review(CHANGE_SET, entry(fake_endpoint, "native"), "harness", hardware="test")
-
-
 def test_change_set_without_ops_is_refused(fake_endpoint):
     empty = CHANGE_SET.model_copy(update={"ops": [], "status": "not_reviewable"})
     with pytest.raises(NotReviewable):
@@ -108,9 +103,11 @@ def test_prompt_describes_operations_in_human_terms():
     assert citation("md/cp/art-106-1/alin-2") == "art. 106^1 alin. (2) Codul penal"
 
 
-def test_review_fixture_is_valid():
-    fixture = HERE.parent / "fixtures" / "reviews" / "bare.json"
-    ReviewResult.model_validate_json(fixture.read_text(encoding="utf-8"))
+@pytest.mark.parametrize("mode", ["bare", "rag", "harness"])
+def test_review_fixtures_are_valid(mode):
+    fixture = HERE.parent / "fixtures" / "reviews" / f"{mode}.json"
+    result = ReviewResult.model_validate_json(fixture.read_text(encoding="utf-8"))
+    assert result.mode == mode
 
 
 def _free_port() -> int:

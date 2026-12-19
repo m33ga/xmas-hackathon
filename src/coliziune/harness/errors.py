@@ -15,3 +15,7 @@ class ModelUnavailable(ServiceUnavailable):
 
 class ToolServerUnavailable(ServiceUnavailable):
     """The MCP tool server could not be reached."""
+
+
+class ReviewFailed(RuntimeError):
+    """The model did not produce a review within the limits of the procedure."""

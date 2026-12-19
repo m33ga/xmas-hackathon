@@ -12,16 +12,19 @@ from pydantic_ai.output import PromptedOutput, ToolOutput
 
 from coliziune.contracts import ChangeSet, ModelEntry, ReviewResult, SearchHit, Usage, risk_score
 from coliziune.contracts.review import Mode
-from coliziune.harness.errors import ModelUnavailable, NotReviewable, ServiceUnavailable
+from coliziune.harness.errors import ModelUnavailable, NotReviewable, ReviewFailed, ServiceUnavailable
 from coliziune.harness.grounding import ground
 from coliziune.harness.output import ModelReview
+from coliziune.harness.procedure import harness_review
 from coliziune.harness.prompts import INSTRUCTIONS, change_set_prompt
 from coliziune.harness.registry import build_model
 from coliziune.harness.retrieval import SEARCH_TOOLS, default_toolset, queries, retrieve
 
-__all__ = ["NotReviewable", "ServiceUnavailable", "review", "run_review"]
+__all__ = ["NotReviewable", "ReviewFailed", "ServiceUnavailable", "review", "run_review"]
 
-IMPLEMENTED_MODES: tuple[Mode, ...] = ("bare", "rag")
+IMPLEMENTED_MODES: tuple[Mode, ...] = ("bare", "rag", "harness")
+DEFAULT_TOOL_BUDGET = 8
+"""Tool calls the model may make itself in harness mode (contract 7, `tool_budget`)."""
 RAG_LIMIT = 8
 """Chunks pasted into the prompt in rag mode."""
 
@@ -40,9 +43,12 @@ def run_review(
     *,
     hardware: str,
     toolset: MCPToolset | None = None,
+    tool_budget: int = DEFAULT_TOOL_BUDGET,
 ) -> ReviewResult:
     """Synchronous wrapper around `review`."""
-    return asyncio.run(review(change_set, entry, mode, hardware=hardware, toolset=toolset))
+    return asyncio.run(
+        review(change_set, entry, mode, hardware=hardware, toolset=toolset, tool_budget=tool_budget)
+    )
 
 
 async def review(
@@ -52,45 +58,58 @@ async def review(
     *,
     hardware: str,
     toolset: MCPToolset | None = None,
+    tool_budget: int = DEFAULT_TOOL_BUDGET,
 ) -> ReviewResult:
-    """Review a change set. `toolset` reaches the MCP tool server; by default it is built from TOOLS_URL."""
+    """Review a change set.
+
+    `toolset` reaches the MCP tool server (rag and harness modes); by default it is built from TOOLS_URL.
+    `tool_budget` is how many tool calls the model may make itself in harness mode.
+    """
     if change_set.status != "reviewable":
         raise NotReviewable(f"change set {change_set.id} revision {change_set.revision} has no operations")
     if mode not in IMPLEMENTED_MODES:
         raise NotImplementedError(f"mode {mode!r} is not implemented yet; available: {IMPLEMENTED_MODES}")
 
     started = time.perf_counter()
-    context: list[SearchHit] = []
-    harness_calls = 0
-    if mode == "rag":
-        context = await retrieve(toolset or default_toolset(), change_set, limit=RAG_LIMIT)
-        harness_calls = len(queries(change_set)) * len(SEARCH_TOOLS)
-
-    agent = Agent(build_model(entry), instructions=INSTRUCTIONS, output_type=output_spec(entry))
+    model = build_model(entry)
     try:
-        run = await agent.run(change_set_prompt(change_set, context))
+        if mode == "harness":
+            outcome = await harness_review(
+                change_set, entry, model, toolset or default_toolset(), tool_budget
+            )
+            findings, affected, grounding = outcome.findings, outcome.affected, outcome.grounding
+            usage, tool_calls = outcome.usage, outcome.tool_calls
+        else:
+            context: list[SearchHit] = []
+            tool_calls = 0
+            if mode == "rag":
+                context = await retrieve(toolset or default_toolset(), change_set, limit=RAG_LIMIT)
+                tool_calls = len(queries(change_set)) * len(SEARCH_TOOLS)
+            agent = Agent(model, instructions=INSTRUCTIONS, output_type=output_spec(entry))
+            run = await agent.run(change_set_prompt(change_set, context))
+            grounded = ground(run.output, retrieved={hit.version for hit in context})
+            findings, affected, grounding = grounded.findings, grounded.affected, grounded.grounding
+            usage = run.usage
     except ModelAPIError as error:
         raise ModelUnavailable(
             f"model {entry.id!r} at {entry.endpoint} did not answer ({error}). Is the model server running?"
         ) from error
     seconds = time.perf_counter() - started
 
-    grounded = ground(run.output, retrieved={hit.version for hit in context})
-    usage = run.usage
     return ReviewResult(
         review_id=uuid.uuid4(),
         change_set_id=change_set.id,
         revision=change_set.revision,
         model=entry.id,
         mode=mode,
-        findings=grounded.findings,
-        affected=grounded.affected,
-        risk_score=risk_score(grounded.findings),
-        grounding=grounded.grounding,
+        findings=findings,
+        affected=affected,
+        risk_score=risk_score(findings),
+        grounding=grounding,
         usage=Usage(
             tokens_in=usage.input_tokens,
             tokens_out=usage.output_tokens,
-            tool_calls=usage.tool_calls + harness_calls,
+            tool_calls=tool_calls,
             seconds=round(seconds, 3),
         ),
         hardware=hardware,
