@@ -619,3 +619,26 @@ def corpus_index(
             raise typer.Exit(1) from None
         run.stats = stats.as_dict()
     typer.echo(json.dumps(run.stats, ensure_ascii=False, indent=2))
+
+
+@corpus_app.command("verify")
+def corpus_verify(
+    snapshots: Annotated[
+        Path,
+        typer.Option(help="Clone of lexifina/moldova-law holding the archived register texts", exists=True),
+    ] = Path("data/snapshots/moldova-law"),
+    act: Annotated[str, typer.Option(help="Act code")] = "cp",
+    out: Annotated[Path, typer.Option(help="Write the report here")] = Path("docs/corpus-match-rate.md"),
+) -> None:
+    """Compare the corpus with independent consolidated snapshots and write the match rate."""
+    from coliziune.corpus.verify import report, verify
+
+    with connect() as conn:
+        title = conn.execute("select title from act where id = %s", (act,)).fetchone()
+        results = verify(conn, act, snapshots)
+    out.write_text(report(results, title[0] if title else act), encoding="utf-8")
+    for r in results:
+        typer.echo(
+            f"{r.in_force.isoformat()}  {r.identical}/{r.compared}  {r.rate:.1%}  missing {len(r.missing)}"
+        )
+    typer.echo(f"wrote {out}")
