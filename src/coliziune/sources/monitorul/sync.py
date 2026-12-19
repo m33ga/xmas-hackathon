@@ -117,16 +117,20 @@ def sync_gazette(
     stats = SyncStats(since=since.isoformat(), until=until.isoformat())
     known = _known_issues(conn)
     for start, end in month_windows(since, until):
-        for issue in gazette.iter_issues(start, end):
-            if limit is not None and stats.listed >= limit:
-                return stats
-            stats.listed += 1
-            try:
-                with conn.transaction():
-                    _sync_issue(conn, gazette, store, issue, known.get(issue.id), now, refetch, stats)
-            except (GazetteError, psycopg.Error, ValueError, OSError) as error:
-                log.warning("issue %s failed: %s", issue.id, error)
-                stats.failed.append(f"{issue.id}: {type(error).__name__}: {error}")
+        try:
+            for issue in gazette.iter_issues(start, end):
+                if limit is not None and stats.listed >= limit:
+                    return stats
+                stats.listed += 1
+                try:
+                    with conn.transaction():
+                        _sync_issue(conn, gazette, store, issue, known.get(issue.id), now, refetch, stats)
+                except (GazetteError, psycopg.Error, ValueError, OSError) as error:
+                    log.warning("issue %s failed: %s", issue.id, error)
+                    stats.failed.append(f"{issue.id}: {type(error).__name__}: {error}")
+        except GazetteError as error:  # the search itself failed (network): the next month may work
+            log.warning("listing %s..%s failed: %s", start, end, error)
+            stats.failed.append(f"listing {start.isoformat()}..{end.isoformat()}: {error}")
     return stats
 
 

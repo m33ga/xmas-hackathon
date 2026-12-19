@@ -129,3 +129,21 @@ def test_limit_stops_the_listing(conn, tmp_path: Path) -> None:
         limit=1,
     )
     assert stats.listed == 1
+
+
+class FlakyGazette(FakeGazette):
+    """The search fails for one month (a network error), works for the others."""
+
+    def iter_issues(self, start: date, end: date) -> Iterator[ListedIssue]:
+        if (start.year, start.month) == (2025, 4):
+            raise GazetteError("GET /ro/search: ConnectError after 4 attempts")
+        yield from super().iter_issues(start, end)
+
+
+@pytest.mark.integration
+def test_a_failed_month_is_reported_and_the_others_still_run(conn, tmp_path: Path) -> None:
+    stats = sync_gazette(
+        conn, FlakyGazette(), RawStore(tmp_path), since=date(2009, 4, 1), until=date(2025, 4, 30), now=NOW
+    )
+    assert stats.failed == ["listing 2025-04-01..2025-04-30: GET /ro/search: ConnectError after 4 attempts"]
+    assert stats.pdfs_stored == 1  # issue 1510 of 2009 still came in
