@@ -22,11 +22,12 @@ uv run coliziune reviews run --change-set tests/harness/change_set.json --model 
 
 With LM Studio running, use a model id from `config/models.yaml` instead.
 
-Rag mode also needs an MCP tool server with `search_text` and `search_semantic` at `TOOLS_URL`. Until the real one exists, a sample server over a few Criminal Code provisions stands in:
+Rag and harness modes also need the MCP tool server at `TOOLS_URL`. Until the real one exists, a sample server over a few Criminal Code provisions stands in (search, `get_provision`, `who_cites`, `run_checks`):
 
 ```
 uv run python tests/harness/sample_tools.py --http 8765
 uv run coliziune reviews run --change-set tests/harness/change_set.json --model fake-native --mode rag
+uv run coliziune reviews run --change-set tests/harness/change_set.json --model fake-structured --mode harness --tool-budget 4
 ```
 
 Tests are packages: shared test data goes in a module such as `tests/<area>/examples.py`, never imported from `conftest.py`.

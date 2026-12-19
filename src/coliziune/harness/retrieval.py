@@ -4,7 +4,6 @@ Rag mode uses the same tools the model gets in harness mode, so the two modes di
 what to look up. The harness reaches tools through MCP only, never by importing `coliziune.tools`.
 """
 
-import json
 import os
 from collections.abc import Iterable
 from typing import Any
@@ -15,6 +14,7 @@ from pydantic_ai.mcp import MCPToolset
 from coliziune.contracts import AmendmentOp, ChangeSet, SearchHit
 from coliziune.harness.errors import ToolServerUnavailable
 from coliziune.harness.prompts import citation
+from coliziune.harness.results import as_list
 
 DEFAULT_TOOLS_URL = "http://127.0.0.1:8765/mcp"
 SEARCH_TOOLS = ("search_text", "search_semantic")
@@ -44,12 +44,7 @@ def _query(op: AmendmentOp) -> str:
 
 
 def parse_hits(raw: Any) -> list[SearchHit]:
-    """Accept a tool result as a list, a {"result": list} wrapper, or JSON text of either."""
-    if isinstance(raw, str):
-        raw = json.loads(raw)
-    if isinstance(raw, dict):
-        raw = raw.get("result", raw.get("hits", []))
-    return [SearchHit.model_validate(item) for item in raw]
+    return [SearchHit.model_validate(item) for item in as_list(raw)]
 
 
 def fuse(result_lists: Iterable[list[SearchHit]], limit: int) -> list[SearchHit]:
