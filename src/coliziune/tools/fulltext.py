@@ -10,7 +10,9 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-WORD_RE = re.compile(r"\w+")
+WORD_RE = re.compile(r"[\ẁ-ͯ]+")
+"""A word, with any combining diacritics inside it: text in decomposed Unicode (NFD) writes "ă" as "a"
+plus a combining breve, and `\\w` alone would split the word there."""
 STEM_LENGTH = 6
 MIN_WORD_LENGTH = 3
 STOP_WORDS = frozenset(
@@ -21,8 +23,11 @@ STOP_WORDS = frozenset(
 
 
 def fold(word: str) -> str:
-    """Lower case, â written as î (like `ro_fold`), then diacritics removed (like `unaccent`)."""
-    lowered = word.lower().replace("â", "î")
+    """Lower case, â written as î (like `ro_fold`), then diacritics removed (like `unaccent`).
+
+    The text is composed (NFC) first, so a decomposed "â" is folded like a composed one.
+    """
+    lowered = unicodedata.normalize("NFC", word).lower().replace("â", "î")
     decomposed = unicodedata.normalize("NFKD", lowered)
     return "".join(char for char in decomposed if not unicodedata.combining(char))
 

@@ -1,3 +1,4 @@
+import unicodedata
 from datetime import date
 
 import pytest
@@ -85,6 +86,16 @@ def test_bad_arguments(kwargs: dict):
 )
 def test_fold_like_ro_fold_and_unaccent(word: str, folded: str):
     assert fold(word) == folded
+
+
+def test_decomposed_unicode_query_finds_the_same():
+    # "ă" as "a" plus a combining breve, as some clients send it
+    decomposed = unicodedata.normalize("NFD", "până la închisoare")
+
+    assert decomposed != "până la închisoare"
+    assert found(decomposed, limit=100) == found("până la închisoare", limit=100)
+    assert similar(decomposed, limit=5) == similar("până la închisoare", limit=5)
+    assert fold(unicodedata.normalize("NFD", "până")) == "pina"
 
 
 def test_query_stems_skip_short_and_common_words():
