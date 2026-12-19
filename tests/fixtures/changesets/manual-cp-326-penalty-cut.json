@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "manual-5b1c2f3a-8d4e-4c6b-9a7f-0e1d2c3b4a51",
+  "revision": 1,
+  "status": "reviewable",
+  "title": "Pedeapsă mai mică pentru traficul de influență",
+  "origin": {"kind": "manual", "author": "00000000-0000-4000-8000-000000000001", "from_bill": null},
+  "base_date": "2026-12-19",
+  "purpose": "Reduce pedeapsa maximă cu închisoarea pentru traficul de influență la 5 ani.",
+  "ops": [
+    {
+      "schema_version": 1,
+      "target": "md/cp/art-326/alin-1",
+      "op": "replace",
+      "text": "(1) Pretinderea, acceptarea sau primirea, personal sau prin mijlocitor, de bani, titluri de valoare, servicii, privilegii, alte bunuri sau avantaje, pentru sine sau pentru o altă persoană, de către o persoană care are influență sau care susține că are influență asupra unei persoane publice, persoane cu funcție de demnitate publică, persoane publice străine, funcționar internațional, pentru a-l face să îndeplinească sau nu ori să întârzie sau să grăbească îndeplinirea unei acțiuni în exercitarea funcției sale, indiferent dacă asemenea acțiuni au fost sau nu săvârșite,\nse pedepsește cu amendă în mărime de la 2000 la 3000 de unități convenționale sau cu închisoare de până la 5 ani.",
+      "position": null,
+      "find": null,
+      "source": null,
+      "confidence": "rule"
+    }
+  ],
+  "unparsed": []
+}
