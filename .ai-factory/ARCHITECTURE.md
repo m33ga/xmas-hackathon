@@ -125,20 +125,17 @@ def category_change(
 
 The harness reaching tools through MCP, never by import:
 ```python
-# src/coliziune/harness/session.py
-from pydantic_ai import Agent
-from pydantic_ai.mcp import MCPServerStreamableHTTP
+# src/coliziune/harness/retrieval.py
+from pydantic_ai.mcp import MCPToolset
 
-from coliziune.contracts import ReviewFindings
-from coliziune.harness.registry import build_model
+from coliziune.contracts import SearchHit
 
 
-def review_agent(model_id: str, tools_url: str) -> Agent[None, ReviewFindings]:
-    return Agent(
-        build_model(model_id),
-        toolsets=[MCPServerStreamableHTTP(tools_url)],
-        output_type=ReviewFindings,
-    )
+async def search(toolset: MCPToolset, query: str, as_of: str) -> list[SearchHit]:
+    # The harness calls MCP tools; it never imports coliziune.tools.
+    async with toolset:
+        raw = await toolset.direct_call_tool("search_text", {"query": query, "as_of": as_of})
+    return [SearchHit.model_validate(hit) for hit in raw]
 ```
 
 ## Anti-Patterns

@@ -1,6 +1,6 @@
 """Task text shared by every model and mode. No model-specific wording (docs/evaluation.md, fairness)."""
 
-from coliziune.contracts import AmendmentOp, ChangeSet
+from coliziune.contracts import AmendmentOp, ChangeSet, SearchHit
 from coliziune.contracts.acts import ACT_CODES
 from coliziune.contracts.ids import ProvisionId
 
@@ -58,7 +58,16 @@ def describe_op(op: AmendmentOp) -> str:
     return "\n".join(lines)
 
 
-def change_set_prompt(change_set: ChangeSet) -> str:
+def context_block(hits: list[SearchHit]) -> str:
+    """Retrieved provisions for rag mode, each labelled with the version id to cite."""
+    lines = ["Provisions of the law in force that may be relevant (cite them by the version id in brackets):"]
+    for hit in hits:
+        heading = f" {hit.heading}" if hit.heading else ""
+        lines.append(f"- [{hit.version}] {citation(hit.id)}{heading}: «{hit.snippet}»")
+    return "\n".join(lines)
+
+
+def change_set_prompt(change_set: ChangeSet, context: list[SearchHit] | None = None) -> str:
     lines = [
         f"Change set {change_set.id}, revision {change_set.revision}",
         f"Title: {change_set.title}",
@@ -73,4 +82,7 @@ def change_set_prompt(change_set: ChangeSet) -> str:
         lines.append("")
         skipped = len(change_set.unparsed)
         lines.append(f"{skipped} instruction(s) could not be parsed and are not part of this review.")
+    if context:
+        lines.append("")
+        lines.append(context_block(context))
     return "\n".join(lines)
