@@ -20,7 +20,15 @@ from coliziune.tools.store import FIXTURE_CORPUS, MemoryStore
 from tests.tools.examples import BASE, ROOT, small_store
 
 CORPUS = ROOT / FIXTURE_CORPUS
-TOOLS = {"get_provision", "who_cites", "search_text", "search_semantic"}
+TOOLS = {
+    "get_provision",
+    "who_cites",
+    "search_text",
+    "search_semantic",
+    "get_change_set",
+    "apply_change_set",
+    "run_checks",
+}
 PENALTY_CUT = ROOT / "tests" / "fixtures" / "changesets" / "manual-cp-326-penalty-cut.json"
 
 
@@ -120,6 +128,23 @@ def test_bad_corpus_data_is_a_server_crash_not_a_caller_error():
         call(server, "get_provision", {"id": pid})
 
     assert "validation error" not in str(error.value)
+
+
+def test_change_set_tools_over_mcp(server: MCPServer):
+    change_set = ChangeSet.model_validate_json(PENALTY_CUT.read_text(encoding="utf-8"))
+
+    raw = call(server, "get_change_set", {"id": change_set.id})
+    applied = call(server, "apply_change_set", {"id": change_set.id, "provision_id": "md/cp/art-326/alin-1"})
+    findings = call(server, "run_checks", {"change_set_id": change_set.id})
+
+    assert ChangeSet.model_validate(raw) == change_set
+    assert applied["after"].endswith("până la 5 ani.")
+    assert findings == []  # 3 to 5 years keeps the 2009 category
+
+
+def test_unknown_change_set_reaches_the_model(server: MCPServer):
+    with pytest.raises(ModelRetry, match="no change set manual-x"):
+        call(server, "run_checks", {"change_set_id": "manual-x"})
 
 
 class NoEmbeddingsStore(MemoryStore):

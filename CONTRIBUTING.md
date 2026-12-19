@@ -22,7 +22,7 @@ uv run coliziune reviews run --change-set tests/harness/change_set.json --model 
 
 With LM Studio running, use a model id from `config/models.yaml` instead. [docs/local-setup.md](docs/local-setup.md) sets up a real local model on Windows or macOS (LM Studio, picking a model by GPU memory, the registry entry, `coliziune models check`), then the API, the queue and an ngrok tunnel.
 
-Rag and harness modes also need the MCP tool server at `TOOLS_URL`. `uv run coliziune tools serve --http 8765` serves the corpus in Postgres. It offers `get_provision`, `who_cites`, `search_text` and `search_semantic`. The searches need `coliziune corpus index` to have run, and `search_semantic` embeds queries with the model at `EMBEDDINGS_URL`. Without Postgres, `--fake` serves the corpus fixture from memory: art. 16, 60, 95, 97 and 326 of the Criminal Code. `run_checks` is not there yet, and the harness skips it meanwhile:
+Rag and harness modes also need the MCP tool server at `TOOLS_URL`. `uv run coliziune tools serve --http 8765` serves the corpus in Postgres. It offers `get_provision`, `who_cites`, `search_text`, `search_semantic`, `get_change_set`, `apply_change_set` and `run_checks`. `run_checks` and the change set tools read the change sets stored in Postgres. The searches need `coliziune corpus index` to have run, and `search_semantic` embeds queries with the model at `EMBEDDINGS_URL`. Without Postgres, `--fake` serves the corpus fixture from memory: art. 16, 60, 95, 97 and 326 of the Criminal Code. With `--fake`, the change set tools read `tests/fixtures/changesets/`:
 
 ```
 uv run coliziune tools serve --fake --http 8765
@@ -30,7 +30,7 @@ uv run coliziune reviews run --change-set tests/fixtures/changesets/manual-cp-32
 uv run coliziune reviews run --change-set tests/fixtures/changesets/manual-cp-326-penalty-cut.json --model fake-structured --mode harness --tool-budget 4
 ```
 
-`tests/harness/sample_tools.py` is the smaller stand-in the harness tests use. It also has a `run_checks`.
+`tests/harness/sample_tools.py` is the smaller stand-in the harness tests use.
 
 Stored change sets are reviewed through the queue: `coliziune reviews queue <id>` adds a review (manual proposals first), `coliziune reviews queue-bills` adds the bills not yet reviewed, and `coliziune reviews run-queue` runs them one at a time. If the model or tool server is down, the review stays queued and the command exits 1.
 
