@@ -4,8 +4,8 @@ For every unit the change set modifies, inserts or repeals:
 
 - a unit that existed must not lose the definition of a term the law still uses;
 - new text must not cite provisions that will not exist;
-- for a unit that existed and keeps text, the offence category (art. 16) and limitation period (art. 60)
-  of its sanction are compared before and after.
+- for a unit that existed and keeps text, safeguard wording must not disappear, and the offence category
+  (art. 16) and limitation period (art. 60) of its sanction are compared before and after.
 
 A unit whose ops cannot be applied is left out: nothing is guessed.
 """
@@ -14,6 +14,7 @@ from coliziune.contracts import Finding
 from coliziune.tools.changes import apply_ops, get_change_set, ops_on
 from coliziune.tools.checks.category import category_change, limitation_change
 from coliziune.tools.checks.references import broken_references
+from coliziune.tools.checks.safeguards import removed_safeguards
 from coliziune.tools.checks.terms import undefined_terms
 from coliziune.tools.store import Store
 
@@ -46,6 +47,7 @@ def run_checks(store: Store, change_set_id: str) -> list[Finding]:
         findings += broken_references(store, change_set, target, after)
         if before is None:
             continue
+        findings += removed_safeguards(before, after)
         if art16 is not None and (finding := category_change(before, after, art16)):
             findings.append(finding)
         if art60 is not None and (finding := limitation_change(before, after, art60)):

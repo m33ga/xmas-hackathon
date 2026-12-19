@@ -152,7 +152,8 @@ def test_change_set_tools_over_mcp(server: MCPServer):
 
     assert ChangeSet.model_validate(raw) == change_set
     assert applied["after"].endswith("până la 5 ani.")
-    assert findings == []  # 3 to 5 years keeps the 2009 category
+    # 3 to 5 years keeps the 2009 category; the new wording drops "intenționat" and "în scopul"
+    assert [finding["kind"] for finding in findings] == ["removed_safeguard"]
 
 
 def test_unknown_change_set_reaches_the_model(server: MCPServer):
