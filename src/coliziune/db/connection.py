@@ -13,5 +13,6 @@ def database_url() -> str:
     return os.environ.get("DATABASE_URL", DEFAULT_URL)
 
 
-def connect(url: str | None = None) -> psycopg.Connection:
-    return psycopg.connect(url or database_url())
+def connect(url: str | None = None, *, autocommit: bool = False) -> psycopg.Connection:
+    """Open a connection. Jobs use `autocommit=True` and one `conn.transaction()` per unit of work."""
+    return psycopg.connect(url or database_url(), autocommit=autocommit)

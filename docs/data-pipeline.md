@@ -34,7 +34,8 @@ All three were checked on 19 December 2026.
 - List: `POST /Routing/MakePostRequest` with `{"MethodName":"GetAllMaterialsForPublicPortal","LanguageId":2,"ItemsPerPage":n,"CurrentPage":p, ...filters}`. Returns `TotalItems` and items with `Id`, `Title`, `TypeTitle`, `RegistrationNumber`, `RegistrationDate`, `StatusGroupTitle`, `ResponsibleCommittee`, `Authors`.
 - Detail: the same endpoint with `{"MethodName":"GetMaterialDetails","MaterialId":id,"LanguageId":2}`. Returns committees with their reports and opinions, readings and sittings, amendments, adoption number, Monitorul reference and `Documents` (id, title, url).
 - Documents: `GET /preview?id={docId}&url={docUrl}&method=GetDocumentContent`. Do not use `GetDocumentContent` through `MakePostRequest`: the server returns the file as text and corrupts every non-text byte.
-- Text: prefer the document titled "format editabil". It arrives as a Word-generated PDF with a clean text layer. "Versiune integrală" is often a copier scan and needs OCR (Tesseract with Romanian) only as a fallback.
+- Text: the best document is chosen by title: "Act normativ adoptat", then "Proiect de act normativ final", then "format editabil" (a Word file that `/preview` returns as a PDF with a clean text layer), then "versiune integrală" or "Textul integral", then "Textul de bază". The integral texts are often copier scans and need OCR (Tesseract with Romanian) as a fallback. Russian translations are never used.
+- Superscripts: the PDF text layer writes them as small digits on the line (art. 190¹ reads "1901"). Extraction restores them from the character size.
 - Licence: portal materials are CC BY-SA 4.0. Legal texts themselves are not protected by copyright.
 
 ## Stages
