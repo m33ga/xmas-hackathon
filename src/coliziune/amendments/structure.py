@@ -8,9 +8,12 @@ unquoted; then a clause ends at a line ending in `.` or `;` followed by a line t
 import re
 from dataclasses import dataclass, field
 
-_ARTICLE_RE = re.compile(r"^Art\.\s*(?P<roman>[IVXLC]+)\.?\s*[\u2013-]\s*", re.MULTILINE)
+_ARTICLE_RE = re.compile(
+    r"^(?:Art(?:\.|icolul)\s*(?P<roman>[IVXLC]+)\.?|Articol(?:ul)?\s+(?P<single>unic)\.?)\s*[\u2013-]\s*",
+    re.MULTILINE,
+)
 _POINT_START = (
-    r"(?:La\s|Articolul\s|Articolele\s|După\s|Se\s|Alineatul\s|Litera\s|Punctul\s|Textul\s|Cuvintele\s"
+    r"(?:La\s|Art\.\s|Articolul\s|Articolele\s|După\s|Se\s|Alineatul\s|Litera\s|Punctul\s|Textul\s|Cuvintele\s"
     r"|Cuvântul\s|Denumirea\s|Anexa\s|Titlul\s|Capitolul\s|Secțiunea\s|Partea\s|În\s|Înainte\s)"
 )
 _CLAUSE_START_RE = re.compile(
@@ -18,7 +21,7 @@ _CLAUSE_START_RE = re.compile(
     r"la\s+(?:alineatul|alin\.|articolul|art\.|litera|lit\.|punctul|pct\.)"
     r"|alineatul|alineatele|litera|literele|punctul|punctele"
     r"|articolul\s+(?:se\b|\d)"
-    r"|se\s+(?:completează|introduce|abrogă|exclud)"
+    r"|se\s+(?:completează|introduce|adaugă|abrogă|exclud)"
     r"|după\s+(?:cuvintele|cuvântul|textul|alineatul|articolul|litera|punctul)"
     r"|sancțiunea|denumirea|dispoziția|partea\s+introductivă"
     r"|textul\s+„|cuvintele\s+„|cuvântul\s+„|primul\s+enunț|ultimul\s+enunț|enunțul"
@@ -39,7 +42,10 @@ class Point:
 
 @dataclass
 class Article:
-    """One article of the amending text (`Art. I`), with the act it amends named in its intro."""
+    """One article of the amending text (`Art. I`, `Articol unic`), with the act it amends named in its intro.
+
+    `roman` is None when the text has no such articles at all, for example a single quoted instruction.
+    """
 
     roman: str | None
     intro: str
@@ -47,12 +53,12 @@ class Article:
 
 
 def split_articles(text: str) -> list[Article]:
-    """Articles of the amending text; text without `Art. I` is read as one article."""
+    """Articles of the amending text; text without `Art. I` or `Articol unic` is read as one article."""
     matches = list(_ARTICLE_RE.finditer(text))
     if not matches:
         return [_article(None, text)]
     return [
-        _article(m["roman"], text[m.end() : nxt.start() if nxt else len(text)])
+        _article(m["roman"] or m["single"], text[m.end() : nxt.start() if nxt else len(text)])
         for m, nxt in zip(matches, [*matches[1:], None], strict=True)
     ]
 

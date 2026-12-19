@@ -68,6 +68,14 @@ BILL_261_ART_III_XI = [
 ]
 
 
+BILL_477 = [("art. unic pct. 2", "append_words", "md/lege-2026-9/art-37/alin-8", None)]
+BILL_478 = [
+    ("art. I pct. 1", "append_words", "md/lege-2025-164/art-118/alin-10", None),
+    ("art. I pct. 2", "insert", "md/lege-2025-164/art-118/alin-15", "md/lege-2025-164/art-118/alin-14"),
+]
+BILL_2026 = ParseContext(source_act="proiect-2026-477")
+
+
 def _read(name: str) -> str:
     return (DATA / name).read_text(encoding="utf-8")
 
@@ -250,6 +258,8 @@ def test_labelled_sample_report() -> None:
         (parse(_read("bill-261-2026-art-I.txt"), BILL_261), BILL_261_ART_I),
         (parse(_read("bill-261-2026-art-III-XI.txt"), BILL_261), BILL_261_ART_III_XI),
         (parse(_read("bill-363-2026.txt"), ParseContext(source_act="proiect-2026-363")), None),
+        (parse(_read("bill-477-2026.txt"), BILL_2026), BILL_477),
+        (parse(_read("bill-478-2026.txt"), BILL_2026), BILL_478),
     ]
     parsed_quotes = {op.source.quote for result, _ in results for op in result.ops if op.source}
     unparsed = sum(len(result.unparsed) for result, _ in results)
@@ -263,3 +273,57 @@ def test_labelled_sample_report() -> None:
     }
     print(json.dumps(report))
     assert wrong == 0
+
+
+def test_articol_unic_opening_scopes_its_points() -> None:
+    result = parse(_read("bill-477-2026.txt"), BILL_2026)
+    assert _summary(result) == BILL_477
+    assert result.ops[0].text.startswith("La alegerea și revocarea membrilor Consiliului")
+    assert result.ops[0].text.endswith("pentru ultimul loc disponibil.")
+
+
+def test_change_to_one_sentence_is_reported_as_partial() -> None:
+    result = parse(_read("bill-477-2026.txt"), BILL_2026)
+    assert [u.reason for u in result.unparsed] == [
+        "change to part of a unit (teză): contract 3 has no operation for it"
+    ]
+    assert result.unparsed[0].quote.startswith("În prima teză, textul „art. 38 lit. a)\u2013c)”")
+
+
+def test_draft_with_art_points_wrong_quote_and_missing_marker() -> None:
+    result = parse(_read("bill-478-2026.txt"), BILL_2026)
+    assert result.unparsed == []
+    assert _summary(result) == BILL_478
+    appended, inserted = result.ops
+    assert appended.text.startswith("Este interzisă deconectarea instalațiilor electrice")
+    assert inserted.text.startswith("(15) Furnizorul nu are dreptul să solicite")
+
+
+def test_new_law_is_not_read_as_amendments() -> None:
+    assert parse(_read("bill-475-2026-excerpt.txt"), BILL_2026) == ParseResult()
+
+
+def test_single_instruction_still_needs_no_article() -> None:
+    result = parse("La articolul 326, alineatul (3) se abrogă.", CP)
+    assert [(o.op, o.target) for o in result.ops] == [("repeal", "md/cp/art-326/alin-3")]
+
+
+def test_sentence_appended_without_unit_number_uses_the_scope() -> None:
+    text = (
+        "Art. I. \u2013 Codul penal al Republicii Moldova nr. 985/2002 se modifică după cum urmează:\n"
+        "1. La articolul 60:\n"
+        "alineatul (1) se completează cu următoarea frază: „Termenul curge de la data faptei.”"
+    )
+    result = parse(text, ParseContext(source_act="lege-2024-1"))
+    assert [(o.op, o.target, o.text) for o in result.ops] == [
+        ("append_words", "md/cp/art-60/alin-1", "Termenul curge de la data faptei.")
+    ]
+
+
+def test_articolul_with_roman_numeral_is_an_article() -> None:
+    text = "Articolul I. - Codul penal al Republicii Moldova nr. 985/2002 se modifică după cum urmează:\n"
+    text += "1. La articolul 326, alineatul (3) se abrogă."
+    result = parse(text, ParseContext(source_act="lege-2024-1"))
+    assert [(o.source.unit, o.op, o.target) for o in result.ops] == [
+        ("art. I pct. 1", "repeal", "md/cp/art-326/alin-3")
+    ]
