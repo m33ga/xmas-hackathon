@@ -9,19 +9,24 @@ from typing import Any
 import psycopg
 import pytest
 
+from coliziune.contracts import ChangeSet, ProvisionId
 from coliziune.db import apply_migrations, connect
+from coliziune.harness.prompts import citation
+from coliziune.harness.retrieval import queries
 from coliziune.tools.citing import who_cites
 from coliziune.tools.errors import ProvisionNotFound
 from coliziune.tools.lookup import get_provision
 from coliziune.tools.postgres import PostgresStore
-from coliziune.tools.store import FIXTURE_CORPUS_PATH
-from tests.tools.examples import BASE, TODAY, fixture_store
+from coliziune.tools.search import search_text
+from coliziune.tools.store import FIXTURE_CORPUS_PATH, inherited_heading
+from tests.tools.examples import BASE, ROOT, TODAY, fixture_store
 
 pytestmark = pytest.mark.integration
 
 NEW_IDS = ["md/cp/art-999", "md/cp/art-326/alin-4", "md/cp/art-60/alin-9"]
 """Ids the corpus fixture does not have: unknown, and new units inside known articles."""
 IDS = sorted(fixture_store().provisions) + NEW_IDS
+PENALTY_CUT = ROOT / "tests" / "fixtures" / "changesets" / "manual-cp-326-penalty-cut.json"
 
 
 def _empty_criminal_code(conn: psycopg.Connection) -> None:
@@ -31,6 +36,24 @@ def _empty_criminal_code(conn: psycopg.Connection) -> None:
     conn.execute(f"delete from provision_version where provision_id in ({ids})")
     conn.execute("delete from provision where act_id = 'cp'")
     conn.execute("delete from act where id = 'cp'")
+
+
+def _index_fixture(conn: psycopg.Connection) -> None:
+    """Chunks as workstream 1 builds them (#38): one per alineat, or per article without alineate,
+    labelled with law, units and heading. The embedding is a zero vector: only full-text is tested here."""
+    memory = fixture_store()
+    for pid, provision in memory.provisions.items():
+        units = ProvisionId.parse(pid).units
+        has_alineate = any(ProvisionId.parse(c.id).leaf.kind == "alin" for c in memory.children(pid))
+        if not (units[-1].kind == "alin" or (len(units) == 1 and not has_alineate)):
+            continue
+        version = memory.versions[pid][-1]
+        text = f"{citation(pid)}, {inherited_heading(memory, provision)}\n{version.text}"
+        conn.execute(
+            "insert into chunk (provision_id, valid_from, text, tsv, embedding) values (%s, %s, %s,"
+            " to_tsvector('ro_unaccent', ro_fold(%s)), array_fill(0::real, array[1024])::vector)",
+            (pid, version.valid_from, text, text),
+        )
 
 
 @pytest.fixture(scope="module")
@@ -43,6 +66,7 @@ def conn() -> Iterator[psycopg.Connection]:
         try:
             _empty_criminal_code(connection)
             connection.execute(body)
+            _index_fixture(connection)
             yield connection
         finally:
             connection.rollback()
@@ -106,3 +130,58 @@ def test_version_at_picks_the_version_in_force(conn: psycopg.Connection, as_of: 
 
     assert version is not None
     assert version.text == text
+
+
+def found(store: PostgresStore, query: str, **kwargs: Any) -> list[str]:
+    kwargs.setdefault("as_of", TODAY)
+    return [hit.id for hit in search_text(store, query, **kwargs)]
+
+
+def test_search_finds_alineate_by_the_heading_of_their_article(store: PostgresStore):
+    assert all(
+        pid.startswith(("md/cp/art-60/", "md/cp/art-97/")) for pid in found(store, "prescripție", limit=4)
+    )
+
+
+def test_search_ignores_diacritics_and_the_old_spelling(store: PostgresStore):
+    new = found(store, "până la 3 ani")
+
+    assert new == found(store, "pînă la 3 ani")
+    assert new[0] == "md/cp/art-326/alin-1"
+    assert found(store, "persoana grav bolnava", limit=3) == [
+        "md/cp/art-95/alin-2",
+        "md/cp/art-95/alin-1",
+        "md/cp/art-95/alin-4",
+    ]
+
+
+def test_search_takes_the_harness_queries_word_by_word(store: PostgresStore):
+    change_set = ChangeSet.model_validate_json(PENALTY_CUT.read_text(encoding="utf-8"))
+    [query] = queries(change_set)  # a citation and a whole new paragraph
+
+    assert found(store, query)[0] == "md/cp/art-326/alin-1"
+
+
+def test_search_hit_has_version_heading_and_snippet(store: PostgresStore):
+    [hit] = search_text(store, "trafic de influență", as_of=TODAY, limit=1)
+
+    assert hit.version == "md/cp/art-326/alin-1@2009-04-14"
+    assert hit.heading == "Traficul de influență"
+    assert "influență" in hit.snippet
+    assert hit.score > 0
+
+
+def test_search_filters_and_limits(store: PostgresStore):
+    assert len(found(store, "prescripție", limit=2)) == 2
+    assert found(store, "prescripție", act="cc") == []
+    assert found(store, "prescripție", as_of=date(2009, 4, 13)) == []
+    assert found(store, " , . ") == []
+
+
+def test_search_skips_versions_no_longer_in_force(conn: psycopg.Connection):
+    pid = "md/cp/art-326/alin-1"
+    with conn.transaction(force_rollback=True):
+        conn.execute("update provision_version set valid_to = '2010-01-01' where provision_id = %s", (pid,))
+
+        assert pid not in found(PostgresStore(conn), "trafic de influență")
+        assert pid in found(PostgresStore(conn), "trafic de influență", as_of=date(2009, 12, 31))
