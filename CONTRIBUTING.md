@@ -36,6 +36,8 @@ The HTTP API is `uv run coliziune api serve` (docs at http://127.0.0.1:8000/api/
 
 The daily pipeline is `uv run coliziune ops daily`: the steps in `config/schedule.yaml` run in order as separate commands, with logs in `data/logs/<date>/`. To run it unattended, keep `uv run coliziune ops schedule --at 02:00` running (or schedule `ops daily` with cron or Windows Task Scheduler). `uv run coliziune ops runs` shows the run log.
 
+To reach the API from the internet for the demo, keep `uv run coliziune api serve` and `uv run coliziune ops tunnel` running (needs ngrok with its authtoken configured; set `NGROK_DOMAIN`, `CORS_ORIGINS` and `TRUST_FORWARDED=1` in `.env`). It prints the public URL and checks `/api/v1/health` through it.
+
 Tests are packages: shared test data goes in a module such as `tests/<area>/examples.py`, never imported from `conftest.py`.
 
 The code layout and import rules are in [.ai-factory/ARCHITECTURE.md](.ai-factory/ARCHITECTURE.md). New tables go in a new numbered file in `db/migrations/`; never edit a migration that is already on `main`.

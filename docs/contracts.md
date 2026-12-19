@@ -394,6 +394,8 @@ FastAPI, prefix `/api/v1`. Responses are JSON. All `GET` endpoints are public an
 | `GET /members/{id}` | Public profile of a member: name, role |
 | `GET /runs?job&limit` | The pipeline run log, newest first: `[{id, job, started_at, finished_at, stats, error}]` |
 
+**Public access** (`coliziune ops tunnel`): for the demo the API is reached through an ngrok tunnel, so the base URL is the tunnel URL plus `/api/v1`, e.g. `https://<name>.ngrok-free.dev/api/v1` (set `NGROK_DOMAIN` to keep it stable). Free ngrok answers browsers with an HTML warning page unless the request sends the header `ngrok-skip-browser-warning` (any value), so the UI sends it on every request; CORS allows it. Behind the tunnel, run the API with `CORS_ORIGINS` set to the Pages origin (e.g. `https://<owner>.github.io`) and `TRUST_FORWARDED=1`, so rate limits apply per real client.
+
 Lists are paged by 50: `{page, page_size, total, items}`. Proposal edits that target text changed after their base date get 409 with the current text of each (`detail.rejections`); other impossible edits get 422. Interactive docs: `/api/v1/docs`.
 
 **Static export** (`coliziune ops export`, nightly): the same JSON as the API, as files, for when the PC or tunnel is down. Swap the API base for the export base and add `.json`: `bills.json` and `proposals.json` (all items, `{total, items}`), `bills/{id}.json`, `change-sets/{id}.json` (latest revision), `change-sets/{id}/render.json`, `change-sets/{id}/reviews.json`, `reviews/{id}.json` (done reviews), and `index.json` with `exported_at` and counts.
@@ -448,6 +450,7 @@ One entry point, `coliziune`, with a group per workstream. The scheduler only ca
 | `coliziune members add --name N --role member` (prints the token once) | Workstream 4 |
 | `coliziune ops daily` / `ops schedule --at 02:00` (steps in `config/schedule.yaml`) | Workstream 4 |
 | `coliziune ops export [--out data/export]`, `coliziune ops runs` | Workstream 4 |
+| `coliziune ops tunnel [--port 8000] [--domain D]` (ngrok in front of the API, until Ctrl+C) | Workstream 4 |
 | `coliziune bench run --models a,b --modes bare,rag,harness` | Workstream 5 |
 
 Every command exits non-zero on failure and writes a `pipeline_run` row.
