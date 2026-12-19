@@ -8,18 +8,20 @@ and the rows are copied into Python objects.
 
 import sqlite3
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import Protocol
 
-from coliziune.contracts import ProvisionId, ProvisionVersion
+from coliziune.contracts import ChangeSet, ProvisionId, ProvisionVersion
 from coliziune.tools import fulltext, similarity
 
 FIXTURE_CORPUS = Path("tests/fixtures/corpus/cp-sample.sql")
 """The WS1 corpus fixture, relative to the repository root."""
 FIXTURE_CORPUS_PATH = Path(__file__).resolve().parents[3] / FIXTURE_CORPUS
 """The corpus fixture in this checkout, wherever the command runs from."""
+FIXTURE_CHANGE_SETS_PATH = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "changesets"
+"""The WS2 change set fixtures (contract 4), one JSON file each."""
 
 _TABLES = """
 create table source_document (sha256 primary key, source, url, retrieved_at, media_type, path);
@@ -116,6 +118,10 @@ class Store(Protocol):
         """
         ...
 
+    def change_set(self, change_set_id: str, revision: int | None = None) -> ChangeSet | None:
+        """A stored change set: the given revision, or the latest one. None when there is none."""
+        ...
+
 
 @dataclass
 class MemoryStore:
@@ -125,6 +131,8 @@ class MemoryStore:
     provisions: dict[str, Provision]
     versions: dict[str, list[ProvisionVersion]]
     references: list[Reference]
+    change_sets: dict[str, list[ChangeSet]] = field(default_factory=dict)
+    """Revisions of each change set, oldest first."""
 
     def provision(self, provision_id: str) -> Provision | None:
         """The provision row, or None when the corpus does not have it."""
@@ -177,6 +185,13 @@ class MemoryStore:
             if score > 0:
                 found.append(TextMatch(version=version, score=score, start=-1, end=-1))
         return self._best(found, limit)
+
+    def change_set(self, change_set_id: str, revision: int | None = None) -> ChangeSet | None:
+        """A stored change set: the given revision, or the latest one. None when there is none."""
+        revisions = self.change_sets.get(change_set_id, [])
+        if revision is None:
+            return revisions[-1] if revisions else None
+        return next((c for c in revisions if c.revision == revision), None)
 
     def _in_force(
         self, as_of: date, act: str | None
@@ -277,3 +292,14 @@ def _store_from(db: sqlite3.Connection) -> MemoryStore:
 
 def _date(value: str | None) -> date | None:
     return date.fromisoformat(value) if value is not None else None
+
+
+def load_change_sets(folder: Path = FIXTURE_CHANGE_SETS_PATH) -> dict[str, list[ChangeSet]]:
+    """Every change set JSON file in `folder`, grouped by id, revisions oldest first."""
+    found: dict[str, list[ChangeSet]] = {}
+    for path in sorted(folder.glob("*.json")):
+        change_set = ChangeSet.model_validate_json(path.read_text(encoding="utf-8"))
+        found.setdefault(change_set.id, []).append(change_set)
+    for revisions in found.values():
+        revisions.sort(key=lambda c: c.revision)
+    return found

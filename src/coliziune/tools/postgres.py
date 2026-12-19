@@ -1,6 +1,7 @@
 """`Store` over the corpus tables in Postgres (contract 2), for the real tool server.
 
-Reads `provision`, `provision_version`, `reference` and `chunk` only; workstream 1 writes them. Lookups
+Reads `provision`, `provision_version`, `reference` and `chunk` (written by workstream 1) and
+`change_set` (written by workstream 2). Lookups
 answer like `MemoryStore` over the same rows: `tests/tools/test_postgres_store.py` checks both on the
 corpus fixture. Search reads the chunk index (one chunk per alineat, or per article without alineate),
 so it finds alineate where the in-memory search finds every unit. Semantic search embeds the query with
@@ -12,7 +13,7 @@ from typing import Any
 
 import psycopg
 
-from coliziune.contracts import ProvisionVersion
+from coliziune.contracts import ChangeSet, ProvisionVersion
 from coliziune.embeddings import Embedder, EmbeddingError, as_pgvector
 from coliziune.tools import fulltext
 from coliziune.tools.errors import SearchUnavailable
@@ -71,6 +72,15 @@ class PostgresStore:
             (enclosing_ids(provision_id), provision_id + "/"),
         )
         return [Reference(*row) for row in rows]
+
+    def change_set(self, change_set_id: str, revision: int | None = None) -> ChangeSet | None:
+        """A stored change set (table `change_set`): the given revision, or the latest one."""
+        row = self._conn.execute(
+            "select body from change_set where id = %s and (%s::int is null or revision = %s)"
+            " order by revision desc limit 1",
+            (change_set_id, revision, revision),
+        ).fetchone()
+        return ChangeSet.model_validate(row[0]) if row else None
 
     def search_text(self, query: str, as_of: date, act: str | None, limit: int) -> list[TextMatch]:
         """Full-text search over the chunks of the versions in force on `as_of`, best first.
