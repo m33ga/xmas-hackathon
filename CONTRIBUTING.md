@@ -22,6 +22,13 @@ uv run coliziune reviews run --change-set tests/harness/change_set.json --model 
 
 With LM Studio running, use a model id from `config/models.yaml` instead.
 
+Rag mode also needs an MCP tool server with `search_text` and `search_semantic` at `TOOLS_URL`. Until the real one exists, a sample server over a few Criminal Code provisions stands in:
+
+```
+uv run python tests/harness/sample_tools.py --http 8765
+uv run coliziune reviews run --change-set tests/harness/change_set.json --model fake-native --mode rag
+```
+
 Tests are packages: shared test data goes in a module such as `tests/<area>/examples.py`, never imported from `conftest.py`.
 
 The code layout and import rules are in [.ai-factory/ARCHITECTURE.md](.ai-factory/ARCHITECTURE.md). New tables go in a new numbered file in `db/migrations/`; never edit a migration that is already on `main`.

@@ -32,10 +32,17 @@ def test_finding_with_invalid_target_is_dropped():
 
 def test_harness_mode_rejects_citations_not_retrieved_and_drops_uncited_findings():
     answer = ModelReview(findings=[finding(citations=[GOOD, OTHER]), finding(citations=[OTHER])])
-    result = ground(answer, retrieved={GOOD})
+    result = ground(answer, retrieved={GOOD}, enforce=True)
     assert len(result.findings) == 1
     assert result.findings[0].citations == [GOOD]
     assert result.grounding.model_dump() == {"retrieved": 1, "cited": 3, "rejected": 2, "dropped": 1}
+
+
+def test_rag_mode_counts_retrieved_but_keeps_other_well_formed_citations():
+    answer = ModelReview(findings=[finding(citations=[GOOD, OTHER])])
+    result = ground(answer, retrieved={GOOD})
+    assert result.findings[0].citations == [GOOD, OTHER]
+    assert result.grounding.model_dump() == {"retrieved": 1, "cited": 2, "rejected": 0, "dropped": 0}
 
 
 def test_affected_keeps_valid_ids_once():

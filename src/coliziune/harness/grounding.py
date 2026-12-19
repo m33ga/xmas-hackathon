@@ -2,10 +2,11 @@
 
 - A finding whose target is not a provision id is dropped.
 - A citation that is not a version id is rejected.
-- When `retrieved` is given (harness mode), a citation not among the retrieved version ids is rejected too,
-  and a finding left with no citation is dropped.
-- When `retrieved` is None (bare and rag modes), well-formed citations are kept as the model wrote them, so
-  the benchmark can check them against the corpus afterwards.
+- `retrieved` is the set of version ids the run retrieved (empty in bare mode); it is counted either way.
+- With `enforce` (harness mode), a citation not among them is rejected too, and a finding left with no
+  citation is dropped.
+- Without `enforce` (bare and rag modes), well-formed citations are kept as the model wrote them, so the
+  benchmark can measure invented citations against the corpus afterwards.
 """
 
 from dataclasses import dataclass
@@ -22,14 +23,15 @@ class Grounded:
     grounding: Grounding
 
 
-def ground(answer: ModelReview, retrieved: set[str] | None = None) -> Grounded:
+def ground(answer: ModelReview, retrieved: set[str] | None = None, *, enforce: bool = False) -> Grounded:
+    retrieved = retrieved or set()
     findings: list[Finding] = []
     cited = rejected = dropped = 0
     for raw in answer.findings:
         cited += len(raw.citations)
-        kept = [c for c in raw.citations if _acceptable(c, retrieved)]
+        kept = [c for c in raw.citations if _acceptable(c, retrieved if enforce else None)]
         rejected += len(raw.citations) - len(kept)
-        if not PROVISION_ID_RE.fullmatch(raw.target) or (retrieved is not None and not kept):
+        if not PROVISION_ID_RE.fullmatch(raw.target) or (enforce and not kept):
             dropped += 1
             continue
         findings.append(
@@ -44,7 +46,7 @@ def ground(answer: ModelReview, retrieved: set[str] | None = None) -> Grounded:
             )
         )
     affected = list(dict.fromkeys(a for a in answer.affected if PROVISION_ID_RE.fullmatch(a)))
-    grounding = Grounding(retrieved=len(retrieved or ()), cited=cited, rejected=rejected, dropped=dropped)
+    grounding = Grounding(retrieved=len(retrieved), cited=cited, rejected=rejected, dropped=dropped)
     return Grounded(findings=findings, affected=affected, grounding=grounding)
 
 

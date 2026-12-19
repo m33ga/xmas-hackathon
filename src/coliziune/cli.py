@@ -23,7 +23,7 @@ app.add_typer(db_app, name="db")
 def main() -> None:
     level = os.environ.get("LOG_LEVEL", "INFO")
     logging.basicConfig(level=level, format="%(levelname)s %(name)s: %(message)s")
-    for noisy in ("httpx", "httpx2", "httpcore"):
+    for noisy in ("httpx", "httpx2", "httpcore", "openai", "mcp", "fastmcp"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
     # Romanian text must print on Windows consoles that default to a legacy code page.
     for stream in (sys.stdout, sys.stderr):
@@ -61,7 +61,7 @@ def reviews_run(
     """Review one change set file with one model and print the result (contract 7)."""
     from coliziune.contracts import ChangeSet
     from coliziune.harness import load_models, run_review
-    from coliziune.harness.review import NotReviewable
+    from coliziune.harness.review import NotReviewable, ServiceUnavailable
 
     if mode not in MODES:
         raise typer.BadParameter(f"mode must be one of {', '.join(MODES)}", param_hint="--mode")
@@ -73,7 +73,7 @@ def reviews_run(
         raise typer.BadParameter(f"no model {model!r} in the registry", param_hint="--model") from None
     try:
         result = run_review(parsed, entry, cast(Mode, mode), hardware=registry.hardware)
-    except (NotImplementedError, NotReviewable) as error:
+    except (NotImplementedError, NotReviewable, ServiceUnavailable) as error:
         typer.echo(f"error: {error}", err=True)
         raise typer.Exit(1) from None
     payload = result.model_dump_json(indent=2)
