@@ -8,6 +8,8 @@ This document is the system view. Details live in:
 |---|---|
 | [data-pipeline.md](data-pipeline.md) | Official sources, ingestion stages, rebuilding codes from the Monitorul Oficial, daily sync |
 | [contracts.md](contracts.md) | Every interface between parts: ids, schema, JSON formats, MCP tools, HTTP API |
+| [evaluation.md](evaluation.md) | Benchmark: claims, golden set, metrics, fairness, cost, reproducibility |
+| [challenge.md](challenge.md) | How the design meets each must have and guiding question of the challenge |
 | [workstreams.md](workstreams.md) | The five parts of the work, who owns each, what each delivers |
 | [../.ai-factory/ARCHITECTURE.md](../.ai-factory/ARCHITECTURE.md) | Code structure and dependency rules |
 | [../.ai-factory/ROADMAP.md](../.ai-factory/ROADMAP.md) | Milestones |
@@ -23,10 +25,27 @@ The claim we must prove with numbers: **a small open model with our harness revi
 
 ## Users
 
-- **Authors and committee staff** check a draft before or during committee review: which provisions it changes, what else is affected, where the risks are.
-- **The public** sees every bill filed in Parliament, already parsed and reviewed, the day after filing.
+- **Authorized members** (members of Parliament and committee staff) propose changes in Coliziune and get a review: which provisions a draft changes, what else is affected, where the risks are.
+- **The public** sees everything: every bill filed in Parliament, already parsed and reviewed the day after filing, and every proposal members submit in Coliziune, with all its revisions and reviews.
 
 Members keep their current workflow: bills are filed on the Parliament portal as today, and our daily job brings them in.
+
+### Access
+
+Transparency is the default. Only proposing changes needs an account.
+
+| Action | Who |
+|---|---|
+| Read laws, versions, bills, change sets, proposals, reviews; search | Anyone, without logging in |
+| Create a proposal, submit a revision | Authorized members |
+| Ask for a review with another model or mode | Authorized members |
+| Add or remove members | Administrators |
+
+- Accounts are created by an administrator; there is no self sign-up. Each member gets a personal token; the server stores only its hash.
+- Every proposal and revision records its author, and that is public too.
+- A submitted proposal is public at once. Edits not yet submitted stay in the member's browser.
+- Reviews of bills run automatically; the public cannot start reviews, which protects the single GPU.
+- In production, sign-in would move to the institution's identity system (for example MPass, the government sign-in service); the role rules stay the same.
 
 ## System overview
 
@@ -78,9 +97,76 @@ Members keep their current workflow: bills are filed on the Parliament portal as
 | Grounding | Every finding must cite provision versions the harness actually retrieved | Removes invented citations, the main failure of a model without tools, and makes it measurable |
 | No distillation | No closed-model output is used for training. The golden set is evaluation only, and its expected answers are derived from the data | Required by the challenge |
 
-## Review flow
+## Review flows
 
-A review takes a change set (from a bill or written by hand) and returns findings.
+A review always runs on a **change set**: the list of changes a proposal makes to the laws in force (contract 4). A change set can come from two places. After the change set is built, both flows run the same review procedure, are stored the same way and are shown the same way.
+
+```
+ Automatic flow                                     Manual flow
+ ──────────────                                     ───────────
+ bill filed on parlament.md                         person opens provisions in the UI
+        │ daily sync-bills                                 │ edits text, adds or repeals units
+        ▼                                                  ▼
+ best document chosen, text extracted               edits sent to POST /proposals
+        │                                                  │
+        ▼                                                  ▼
+ amendment parser: wording ─► operations            edits ─► operations (no parsing needed)
+        │                                                  │
+        └──────────────────┬───────────────────────────────┘
+                           ▼
+              change set (revision n), queued
+                           ▼
+           review procedure (deterministic checks,
+           exploration, grounding guard, score)
+                           ▼
+           review stored, shown in UI and export
+```
+
+### Automatic flow: bills from Parliament
+
+For every bill filed on the Parliament portal. Nobody has to do anything: members file bills as they do today.
+
+1. **Import.** The daily `sync-bills` job finds new bills and bills whose details changed (new document, new status, committee report). See [data-pipeline.md](data-pipeline.md).
+2. **Text.** The job picks the best document of the bill ("format editabil" first, the scanned version with OCR only as a fallback) and extracts its text.
+3. **Changes.** The amendment parser reads the amendment wording ("La articolul 326, alineatul (1) va avea următorul cuprins: ...") and produces operations against the law in force on the day of the run. Instructions it cannot read go to `unparsed`, with the quote and the reason.
+4. **Change set.** Operations and unparsed instructions form revision 1 of the bill's change set. If the bill amends a law we have not consolidated yet, the change set holds only `unparsed` entries and is marked `not_reviewable`: the bill is listed with its documents, but no review is run.
+5. **Review.** The change set is queued for a review with the default model in `harness` mode. Reviews of bills run overnight, so the GPU is free for live use during the day. When part of the bill could not be parsed, the review says so, and the findings cover only the parsed part.
+6. **Publish.** The bill, its parsed changes and its review appear in the API, the UI and the nightly static export.
+7. **Updates.** When a new version of the bill's text is filed, the job builds revision 2 and reviews it. The earlier review stays visible and is marked as made on an older revision. A change of status alone (a committee report, a reading) does not trigger a new review.
+8. **Adoption.** When the adopted law is published in the Monitorul Oficial, the gazette sync imports it like any amending act and the consolidated text moves on. The bill is linked to the act through the Monitorul reference from the Parliament portal.
+
+### Manual flow: changes proposed in Coliziune
+
+For authorized members who want to test changes before filing a bill, or to test an alternative to a bill already filed. Anyone can read the proposals and their reviews; only members can write them (see [Access](#access)).
+
+1. **Start.** The member signs in and starts a proposal: a title, an optional purpose, and the date of the law it changes (default: today). They can also start from an existing bill, to modify its changes.
+2. **Edit.** They open the provisions to change, from search or by browsing a law, and edit them in plain text. Three kinds of edit:
+   - change the text of a unit (an article, a paragraph, a letter, a point);
+   - add a new unit after or before an existing one;
+   - repeal a unit.
+
+   One proposal can change several provisions in several laws.
+3. **Submit.** The UI sends the edits to `POST /proposals` (contract 4a). The server turns the edits into operations directly: an edited unit becomes `replace`, a new unit `insert`, a repealed unit `repeal`. No parsing is needed, so nothing is guessed. Edits that target provisions changed since the chosen date are rejected with the current text, so the person can redo them.
+4. **Review.** Revision 1 of the change set is reviewed at once: manual proposals go ahead of the overnight bill reviews in the queue. The person chooses the model; the default is the demo model in `harness` mode.
+5. **Read.** The review shows each finding with the provisions it cites, the changes side by side with the text in force, and the risk score.
+6. **Revise.** The person changes the edits and submits again, creating revision 2. Each revision gets its own review; earlier reviews stay visible and are marked as made on an older revision.
+7. **Export.** Any revision can be rendered as amendment wording in the official form ("La articolul 326, alineatul (1) va avea următorul cuprins: ..."), ready to paste into a bill. The renderer is the inverse of the amendment parser, so parsing the rendered text must give back the same operations. A test checks this.
+
+A manual proposal is not an official document. It is a public draft under the member's name, and Coliziune never files it anywhere.
+
+### Who builds what
+
+| Piece | Workstream |
+|---|---|
+| Bill import, document choice, amendment parser, change sets from bills | 2 |
+| Edits to operations, renderer from operations to amendment wording | 2 |
+| Revisions, `POST /proposals`, the review queue with priorities, member accounts and tokens | 4 |
+| Public views of bills, proposals and reviews; member sign-in, editor, revision views | UI |
+| Linking an adopted bill to its act in the Monitorul | 1 |
+
+## Review procedure
+
+A review takes a change set from either flow and returns findings.
 
 1. **Load.** The harness loads the change set and the current text of every target provision.
 2. **Deterministic checks.** The tool server runs rule-based checks: references to provisions that do not exist, a maximum penalty that moves an offence to another category (Criminal Code art. 16), effects on limitation periods (art. 60), removed safeguards, new undefined terms. These findings are facts, not model output.
@@ -126,13 +212,15 @@ Metrics are computed by script, never by a model:
 
 Expected answers come from the data: the reference graph, the amendment history and the rules of art. 16 and art. 60. A person checks a sample. Cases built from real bills that were later adopted use the adopted text as ground truth.
 
+The full plan (claims, golden set, fairness rules, cost, reproducibility and report) is in [evaluation.md](evaluation.md).
+
 ## Deployment
 
 | Piece | Where |
 |---|---|
 | Postgres, ingestion jobs, MCP server, harness, API | One local PC |
 | Models | LM Studio on the same PC, OpenAI-compatible endpoint |
-| Public access for the demo | ngrok tunnel to the API only, with an access token and rate limit |
+| Public access for the demo | ngrok tunnel to the API only. Reads are open and rate limited; writes need a member token |
 | UI | GitHub Pages, calling the API through the tunnel |
 | Fallback | A nightly static JSON export of public bills and reviews published with the UI, so reviewed bills stay viewable if the PC or tunnel is down |
 

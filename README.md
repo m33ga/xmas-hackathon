@@ -9,6 +9,8 @@ Coliziune reviews draft laws for the Parliament of the Republic of Moldova with 
 | [docs/architecture.md](docs/architecture.md) | System view and key decisions |
 | [docs/data-pipeline.md](docs/data-pipeline.md) | Official sources and ingestion |
 | [docs/contracts.md](docs/contracts.md) | Interfaces between parts |
+| [docs/evaluation.md](docs/evaluation.md) | Benchmark plan |
+| [docs/challenge.md](docs/challenge.md) | How we meet the challenge |
 | [docs/workstreams.md](docs/workstreams.md) | The five parts of the work and their owners |
 | [.ai-factory/ROADMAP.md](.ai-factory/ROADMAP.md) | Milestones |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Development workflow |

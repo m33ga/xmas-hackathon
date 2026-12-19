@@ -8,6 +8,7 @@ The interfaces between workstreams. Everything here is shared: a change goes thr
 | 2. Database schema | Workstream 1 (bills tables: Workstream 2, reviews tables: Workstream 4) | All |
 | 3. Amendment operation | Workstream 2 | Workstreams 1, 3, 4 |
 | 4. Change set | Workstream 2 | Workstreams 3, 4, 5 |
+| 4a. Proposal edits | UI | Workstreams 2, 4 |
 | 5. MCP tools | Workstream 3 | Workstreams 4, 5 |
 | 6. Check finding | Workstream 3 | Workstream 4 |
 | 7. Review request and result | Workstream 4 | Workstream 5, UI |
@@ -138,22 +139,36 @@ create table bill_document (
 );
 
 create table change_set (
-  id            text primary key,         -- contract 4
-  bill_id       uuid references bill,
+  id            text not null,            -- contract 4
+  revision      int not null,
+  bill_id       uuid references bill,     -- null for manual proposals
   body          jsonb not null,           -- contract 4
-  created_at    timestamptz not null
+  created_at    timestamptz not null,
+  primary key (id, revision)
 );
 
 -- Workstream 4
+create table member (
+  id          uuid primary key,
+  name        text not null,
+  role        text not null,              -- 'member' | 'admin'
+  token_hash  text not null,
+  active      boolean not null default true,
+  created_at  timestamptz not null
+);
+
 create table review (
   id             uuid primary key,
-  change_set_id  text not null references change_set,
+  change_set_id  text not null,
+  revision       int not null,
   model          text not null,
   mode           text not null,           -- 'bare' | 'rag' | 'harness'
+  priority       int not null,            -- 0 manual (first), 10 bills (overnight)
   status         text not null,           -- 'queued' | 'running' | 'done' | 'failed'
   result         jsonb,                   -- contract 7
   created_at     timestamptz not null,
-  finished_at    timestamptz
+  finished_at    timestamptz,
+  foreign key (change_set_id, revision) references change_set
 );
 
 create table pipeline_run (
@@ -199,12 +214,14 @@ One instruction from an amending law or a bill, parsed. Produced by the amendmen
 
 ## 4. Change set
 
-What a review runs on: the operations of one bill or one hand-written proposal against a fixed base date.
+What a review runs on: the operations of one bill or one manual proposal against a fixed base date. See the review flows in [architecture.md](architecture.md#review-flows).
 
 ```json
 {
   "schema_version": 1,
   "id": "bill-484-2026",
+  "revision": 1,
+  "status": "reviewable",
   "title": "Proiectul de lege pentru modificarea articolului 102 din Codul fiscal",
   "origin": {"kind": "bill", "bill_id": "13273374-7799-4689-8965-4279d9dedb68"},
   "base_date": "2026-12-18",
@@ -214,7 +231,33 @@ What a review runs on: the operations of one bill or one hand-written proposal a
 }
 ```
 
-`origin.kind` is `bill` or `manual`. `base_date` selects the provision versions the ops apply to.
+| Field | Values |
+|---|---|
+| `id` | `bill-{registration number}-{year}` for bills, `manual-{uuid}` for manual proposals. Stays the same across revisions |
+| `revision` | 1, 2, ... A new revision is created when a bill's text or a proposal's edits change. Reviews name the revision they ran on |
+| `status` | `reviewable`, or `not_reviewable` when no operation could be built (for example, the bill amends a law we have not consolidated) |
+| `origin` | `{"kind": "bill", "bill_id": ...}` or `{"kind": "manual", "author": <member id>, "from_bill": null}`; `from_bill` is set when the proposal started from a bill |
+| `base_date` | The date of the provision versions the ops apply to |
+
+## 4a. Proposal edits
+
+What the UI sends for a manual proposal. The server turns it into a change set with `coliziune.amendments.from_edits(edits, base_date)` (workstream 2): `edit` becomes `replace`, `insert` becomes `insert`, `repeal` becomes `repeal`, all with `confidence: "rule"`.
+
+```json
+{
+  "title": "Pedeapsă mai mică pentru corupere pasivă",
+  "purpose": "optional",
+  "base_date": "2026-12-19",
+  "from_bill": null,
+  "edits": [
+    {"action": "edit", "target": "md/cp/art-326/alin-1", "text": "(1) Pretinderea, acceptarea sau primirea ..."},
+    {"action": "insert", "target": "md/cp/art-326/alin-1-1", "position": {"after": "md/cp/art-326/alin-1"}, "text": "(1¹) ..."},
+    {"action": "repeal", "target": "md/cp/art-326/alin-3"}
+  ]
+}
+```
+
+An edit whose target has a newer version than `base_date` is rejected with the current text. The inverse, `coliziune.amendments.render(change_set)`, writes the operations as amendment wording in the official form; `parse(render(x))` must return the operations of `x`.
 
 ## 5. MCP tools
 
@@ -230,7 +273,7 @@ Served by `coliziune.tools` over MCP (stdio for local clients, streamable HTTP f
 | `search_semantic` | `query, act?, as_of?, limit?` | Same shape, using embeddings |
 | `get_definitions` | `term, act?` | `[{id, version, snippet}]` from definition provisions |
 | `get_history` | `id` | `[{version, valid_from, valid_to, amended_by, text}]` |
-| `get_change_set` | `id` | Contract 4 |
+| `get_change_set` | `id, revision?` | Contract 4 |
 | `apply_change_set` | `id, provision_id` | `{before, after}` text of one target after applying the ops |
 | `run_checks` | `change_set_id` | `[finding]` (contract 6) |
 
@@ -263,8 +306,10 @@ Produced by deterministic checks and by the model; the same shape for both.
 Request:
 
 ```json
-{"change_set_id": "bill-484-2026", "model": "qwen3-8b-q4", "mode": "harness", "tool_budget": 8}
+{"change_set_id": "bill-484-2026", "revision": 1, "model": "qwen3-8b-q4", "mode": "harness", "tool_budget": 8}
 ```
+
+`revision` defaults to the latest.
 
 Result:
 
@@ -273,6 +318,7 @@ Result:
   "schema_version": 1,
   "review_id": "0b6f...",
   "change_set_id": "bill-484-2026",
+  "revision": 1,
   "model": "qwen3-8b-q4",
   "mode": "harness",
   "findings": [ "... contract 6 ..." ],
@@ -307,20 +353,24 @@ The entries above are examples. The model list is chosen by the benchmark.
 
 ## 9. HTTP API
 
-FastAPI, prefix `/api/v1`. Responses are JSON. Every request needs `Authorization: Bearer <token>` except `GET /health`.
+FastAPI, prefix `/api/v1`. Responses are JSON. All `GET` endpoints are public and need no login; they are rate limited per IP. Every `POST` needs a member token, `Authorization: Bearer <token>`, and returns 401 without one. See [architecture.md](architecture.md#access).
 
 | Method and path | Returns |
 |---|---|
 | `GET /health` | `{status, db, model_endpoint}` |
 | `GET /bills?status&page` | Bills with their latest review summary |
 | `GET /bills/{id}` | Bill details, documents, change set |
-| `GET /change-sets/{id}` | Contract 4 |
-| `POST /change-sets` | Create a manual change set (contract 4 body), returns its id |
-| `POST /reviews` | Queue a review (contract 7 request), returns `{review_id}` |
+| `GET /change-sets/{id}?revision` | Contract 4, latest revision by default |
+| `GET /change-sets/{id}/render?revision` | The revision as amendment wording in the official form |
+| `POST /proposals` | Member only. Create a manual proposal (contract 4a), returns `{id, revision}` and queues its review |
+| `POST /proposals/{id}/revisions` | Member only, author of the proposal. Submit new edits (contract 4a), returns the new revision and queues its review |
+| `POST /reviews` | Member only. Queue a review (contract 7 request), returns `{review_id}` |
 | `GET /reviews/{id}` | Status and, when done, contract 7 result |
 | `GET /provisions/{id}?as_of` | Same as the `get_provision` tool |
 | `GET /provisions/{id}/history` | Same as the `get_history` tool |
 | `GET /search?q&mode=text\|semantic&as_of` | Search hits |
+| `GET /proposals?author&page` | Manual proposals with their latest revision and review |
+| `GET /members/{id}` | Public profile of a member: name, role |
 
 ## 10. Golden set and run results
 
@@ -366,6 +416,7 @@ One entry point, `coliziune`, with a group per workstream. The scheduler only ca
 | `coliziune tools serve [--http PORT]` | Workstream 3 |
 | `coliziune api serve` | Workstream 4 |
 | `coliziune reviews run-queue` | Workstream 4 |
+| `coliziune members add --name N --role member` (prints the token once) | Workstream 4 |
 | `coliziune bench run --models a,b --modes bare,rag,harness` | Workstream 5 |
 
 Every command exits non-zero on failure and writes a `pipeline_run` row.
