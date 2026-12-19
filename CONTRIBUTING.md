@@ -32,6 +32,8 @@ uv run coliziune reviews run --change-set tests/harness/change_set.json --model 
 
 Stored change sets are reviewed through the queue: `coliziune reviews queue <id>` adds a review (manual proposals first), `coliziune reviews queue-bills` adds the bills not yet reviewed, and `coliziune reviews run-queue` runs them one at a time. If the model or tool server is down, the review stays queued and the command exits 1.
 
+The HTTP API is `uv run coliziune api serve` (docs at http://127.0.0.1:8000/api/v1/docs). Reading is open; writing needs a member token from `uv run coliziune members add --name "Ana"`, printed once, sent as `Authorization: Bearer <token>`.
+
 Tests are packages: shared test data goes in a module such as `tests/<area>/examples.py`, never imported from `conftest.py`.
 
 The code layout and import rules are in [.ai-factory/ARCHITECTURE.md](.ai-factory/ARCHITECTURE.md). New tables go in a new numbered file in `db/migrations/`; never edit a migration that is already on `main`.

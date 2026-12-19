@@ -375,13 +375,14 @@ FastAPI, prefix `/api/v1`. Responses are JSON. All `GET` endpoints are public an
 
 | Method and path | Returns |
 |---|---|
-| `GET /health` | `{status, db, model_endpoint}` |
+| `GET /health` | `{status: ok\|degraded, db, model_endpoint}` (the default model's endpoint) |
 | `GET /bills?status&page` | Bills with their latest review summary |
 | `GET /bills/{id}` | Bill details, documents, change set |
 | `GET /change-sets/{id}?revision` | Contract 4, latest revision by default |
-| `GET /change-sets/{id}/render?revision` | The revision as amendment wording in the official form |
-| `POST /proposals` | Member only. Create a manual proposal (contract 4a), returns `{id, revision}` and queues its review |
-| `POST /proposals/{id}/revisions` | Member only, author of the proposal. Submit new edits (contract 4a), returns the new revision and queues its review |
+| `GET /change-sets/{id}/render?revision` | The revision as amendment wording in the official form: `{id, revision, text}` |
+| `GET /change-sets/{id}/reviews` | Every review of the change set, newest revision first: `[{review_id, revision, model, mode, status, risk_score}]` |
+| `POST /proposals?model&mode` | Member only. Create a manual proposal (contract 4a), returns `{id, revision, review_id}` and queues its review (default model, `harness`) |
+| `POST /proposals/{id}/revisions?model&mode` | Member only, author of the proposal (else 403). Submit new edits (contract 4a), returns `{id, revision, review_id}` and queues its review |
 | `POST /reviews` | Member only. Queue a review (contract 7 request), returns `{review_id}` |
 | `GET /reviews/{id}` | Status and, when done, contract 7 result |
 | `GET /provisions/{id}?as_of` | Same as the `get_provision` tool |
@@ -389,6 +390,8 @@ FastAPI, prefix `/api/v1`. Responses are JSON. All `GET` endpoints are public an
 | `GET /search?q&mode=text\|semantic&as_of` | Search hits |
 | `GET /proposals?author&page` | Manual proposals with their latest revision and review |
 | `GET /members/{id}` | Public profile of a member: name, role |
+
+Lists are paged by 50: `{page, page_size, total, items}`. Proposal edits that target text changed after their base date get 409 with the current text of each (`detail.rejections`); other impossible edits get 422. Interactive docs: `/api/v1/docs`.
 
 ## 10. Golden set and run results
 
