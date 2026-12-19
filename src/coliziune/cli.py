@@ -311,3 +311,69 @@ def gazette_sync(
     typer.echo(json.dumps(run.stats, ensure_ascii=False, indent=2))
     if stats.failed:
         raise typer.Exit(1)
+
+
+members_app = typer.Typer(help="Member accounts: only members propose changes.", no_args_is_help=True)
+app.add_typer(members_app, name="members")
+
+
+@members_app.command("add")
+def members_add(
+    name: Annotated[str, typer.Option(help="Name shown with the member's proposals")],
+    role: Annotated[str, typer.Option(help="member or admin")] = "member",
+) -> None:
+    """Add a member and print their token. It is shown only this once."""
+    from coliziune.api.members import add_member
+
+    if role not in ("member", "admin"):
+        raise typer.BadParameter("role must be member or admin", param_hint="--role")
+    with connect() as conn:
+        member, token = add_member(conn, name, role)  # type: ignore[arg-type]
+        conn.commit()
+    typer.echo(f"member {member.id} ({member.name}, {member.role})")
+    typer.echo(f"token: {token}")
+    typer.echo("Give the token to the member now; it is not stored and cannot be shown again.", err=True)
+
+
+@members_app.command("list")
+def members_list() -> None:
+    """List members (never their tokens)."""
+    from coliziune.api.members import list_members
+
+    with connect() as conn:
+        for member in list_members(conn):
+            state = "active" if member.active else "deactivated"
+            typer.echo(f"{member.id}\t{member.name}\t{member.role}\t{state}")
+
+
+@members_app.command("deactivate")
+def members_deactivate(member_id: Annotated[str, typer.Argument(help="Member id")]) -> None:
+    """Revoke a member's token. Their proposals stay."""
+    from uuid import UUID
+
+    from coliziune.api.members import deactivate
+
+    with connect() as conn:
+        found = deactivate(conn, UUID(member_id))
+        conn.commit()
+    if not found:
+        typer.echo(f"error: no member {member_id}", err=True)
+        raise typer.Exit(1)
+    typer.echo(f"deactivated {member_id}")
+
+
+api_app = typer.Typer(help="The HTTP API.", no_args_is_help=True)
+app.add_typer(api_app, name="api")
+
+
+@api_app.command("serve")
+def api_serve(
+    host: Annotated[str, typer.Option(help="Address to listen on")] = "127.0.0.1",
+    port: Annotated[int, typer.Option(help="Port to listen on")] = 8000,
+) -> None:
+    """Serve the API under /api/v1 (docs at /api/v1/docs)."""
+    import uvicorn
+
+    from coliziune.api.app import create_app
+
+    uvicorn.run(create_app(), host=host, port=port, proxy_headers=False)
