@@ -148,6 +148,15 @@ create table change_set (
 );
 
 -- Workstream 4
+create table member (
+  id          uuid primary key,
+  name        text not null,
+  role        text not null,              -- 'member' | 'admin'
+  token_hash  text not null,
+  active      boolean not null default true,
+  created_at  timestamptz not null
+);
+
 create table review (
   id             uuid primary key,
   change_set_id  text not null,
@@ -227,7 +236,7 @@ What a review runs on: the operations of one bill or one manual proposal against
 | `id` | `bill-{registration number}-{year}` for bills, `manual-{uuid}` for manual proposals. Stays the same across revisions |
 | `revision` | 1, 2, ... A new revision is created when a bill's text or a proposal's edits change. Reviews name the revision they ran on |
 | `status` | `reviewable`, or `not_reviewable` when no operation could be built (for example, the bill amends a law we have not consolidated) |
-| `origin` | `{"kind": "bill", "bill_id": ...}` or `{"kind": "manual", "author": ..., "from_bill": null}`; `from_bill` is set when the proposal started from a bill |
+| `origin` | `{"kind": "bill", "bill_id": ...}` or `{"kind": "manual", "author": <member id>, "from_bill": null}`; `from_bill` is set when the proposal started from a bill |
 | `base_date` | The date of the provision versions the ops apply to |
 
 ## 4a. Proposal edits
@@ -344,7 +353,7 @@ The entries above are examples. The model list is chosen by the benchmark.
 
 ## 9. HTTP API
 
-FastAPI, prefix `/api/v1`. Responses are JSON. Every request needs `Authorization: Bearer <token>` except `GET /health`.
+FastAPI, prefix `/api/v1`. Responses are JSON. All `GET` endpoints are public and need no login; they are rate limited per IP. Every `POST` needs a member token, `Authorization: Bearer <token>`, and returns 401 without one. See [architecture.md](architecture.md#access).
 
 | Method and path | Returns |
 |---|---|
@@ -353,13 +362,15 @@ FastAPI, prefix `/api/v1`. Responses are JSON. Every request needs `Authorizatio
 | `GET /bills/{id}` | Bill details, documents, change set |
 | `GET /change-sets/{id}?revision` | Contract 4, latest revision by default |
 | `GET /change-sets/{id}/render?revision` | The revision as amendment wording in the official form |
-| `POST /proposals` | Create a manual proposal (contract 4a), returns `{id, revision}` and queues its review |
-| `POST /proposals/{id}/revisions` | Submit new edits (contract 4a), returns the new revision and queues its review |
-| `POST /reviews` | Queue a review (contract 7 request), returns `{review_id}` |
+| `POST /proposals` | Member only. Create a manual proposal (contract 4a), returns `{id, revision}` and queues its review |
+| `POST /proposals/{id}/revisions` | Member only, author of the proposal. Submit new edits (contract 4a), returns the new revision and queues its review |
+| `POST /reviews` | Member only. Queue a review (contract 7 request), returns `{review_id}` |
 | `GET /reviews/{id}` | Status and, when done, contract 7 result |
 | `GET /provisions/{id}?as_of` | Same as the `get_provision` tool |
 | `GET /provisions/{id}/history` | Same as the `get_history` tool |
 | `GET /search?q&mode=text\|semantic&as_of` | Search hits |
+| `GET /proposals?author&page` | Manual proposals with their latest revision and review |
+| `GET /members/{id}` | Public profile of a member: name, role |
 
 ## 10. Golden set and run results
 
@@ -405,6 +416,7 @@ One entry point, `coliziune`, with a group per workstream. The scheduler only ca
 | `coliziune tools serve [--http PORT]` | Workstream 3 |
 | `coliziune api serve` | Workstream 4 |
 | `coliziune reviews run-queue` | Workstream 4 |
+| `coliziune members add --name N --role member` (prints the token once) | Workstream 4 |
 | `coliziune bench run --models a,b --modes bare,rag,harness` | Workstream 5 |
 
 Every command exits non-zero on failure and writes a `pipeline_run` row.

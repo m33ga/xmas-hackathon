@@ -34,6 +34,7 @@ See `.ai-factory/ARCHITECTURE.md` for code structure and dependency rules, and `
 ## Non-Functional Requirements
 - Logging: standard `logging`, level from `LOG_LEVEL`; every job writes a `pipeline_run` row
 - Error handling: commands exit non-zero on failure; nothing is guessed silently (unparsed input is recorded with a reason)
-- Security: secrets only in `.env`; API behind a bearer token, CORS limited to the GitHub Pages origin, rate limited
+- Access: everything is public to read without login; only authorized members propose changes (personal bearer tokens issued by an admin)
+- Security: secrets only in `.env`; CORS limited to the GitHub Pages origin; reads rate limited
 - Sources: polite crawling, no evasion of bot protection; legal texts only, originals kept for provenance
 - Reproducibility: every benchmark number can be recomputed from stored runs, with the hardware recorded

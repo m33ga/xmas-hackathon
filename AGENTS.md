@@ -39,6 +39,8 @@ docs/               # System design: architecture, data pipeline, contracts, wor
 | Architecture | docs/architecture.md | System view and key decisions |
 | Data pipeline | docs/data-pipeline.md | Sources, stages, consolidation, daily jobs |
 | Contracts | docs/contracts.md | Ids, schema, JSON formats, MCP tools, HTTP API |
+| Evaluation | docs/evaluation.md | Benchmark claims, golden set, metrics, reproducibility |
+| Challenge | docs/challenge.md | Must haves and guiding questions answered |
 | Workstreams | docs/workstreams.md | Ownership and deliverables per person |
 | Contributing | CONTRIBUTING.md | Branches, commits, pull requests |
 

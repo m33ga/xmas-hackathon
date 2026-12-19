@@ -87,7 +87,8 @@ Owns running a review with any model, and the system around it.
 - The review procedure, both tool-calling paths (native and structured), the tool budget and the grounding guard.
 - The three modes: `bare`, `rag`, `harness`.
 - Manual proposals and revisions: `POST /proposals`, `POST /proposals/{id}/revisions`, marking reviews of older revisions.
-- Review queue (one review at a time on the GPU, manual proposals before overnight bill reviews) and the HTTP API (contract 9) with token auth, CORS for GitHub Pages and rate limits.
+- Review queue (one review at a time on the GPU, manual proposals before overnight bill reviews) and the HTTP API (contract 9): public reads, member tokens for writes, CORS for GitHub Pages and rate limits.
+- Members: the `member` table, `coliziune members add`, author recorded on every proposal and revision.
 - Scheduler for the daily jobs, run logs, ngrok setup, static JSON export as a demo fallback.
 - `coliziune api serve`, `reviews run-queue`.
 
@@ -116,4 +117,4 @@ Owns the evidence: the numbers that show the harness works and keeps working acr
 - Python 3.12, `uv`, `ruff` for lint and format, `pytest`, type hints everywhere.
 - Each workstream keeps its code in its own folders and imports others only through `coliziune.contracts` and the database. The harness reaches tools only through MCP, never by import.
 - Every pull request follows [CONTRIBUTING.md](../CONTRIBUTING.md): small, one concern, squash merged.
-- Secrets (ngrok token, API token) live in `.env`, never in git. `.env.example` lists them.
+- Secrets (ngrok token, member tokens) live in `.env`, never in git. `.env.example` lists them.
