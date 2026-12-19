@@ -19,18 +19,23 @@ The register filters and sorts the loaded page only; workflow choices come from 
 
 ## API and Pages
 
+Generate the public export on a checkout that supports `uv run coliziune ops export`.
+From `ui/`, point the build at the resulting directory:
+
 ```sh
-UI_API_ORIGIN=https://your-tunnel.example UI_EXPORT=public-export.json npm run build
+UI_API_ORIGIN=https://your-tunnel.example UI_EXPORT=../public-export npm run build
 python3 -m http.server 8098 --bind 127.0.0.1 --directory dist
 ```
 
-Omit either variable if unavailable. Serve the production directory over HTTP. The API origin must be a trusted HTTPS origin without a path or trailing slash. The client adds `/api/v1`. Allow the Pages origin in CORS with GET, POST, OPTIONS, Authorization, Content-Type and ngrok-skip-browser-warning. The personal application token stays in memory until logout or reload. Only writes send it. The server validates it at submission and enforces author permissions. Drafts persist in session storage for this tab. Close the tab to discard unsent edits.
+`UI_EXPORT` copies the directory into `dist/export`. Alternatively, set `UI_EXPORT_BASE` to the URL or relative path of an independently hosted export. The directory starts with `index.json` and serves files such as `bills.json`, `proposals.json`, `bills/{id}.json`, `change-sets/{id}.json`, `change-sets/{id}/render.json`, `change-sets/{id}/reviews.json`, and `reviews/{id}.json`. The UI pages the exported lists locally, shows the export timestamp, and requires the live API for earlier change-set revisions, provisions, history, and search.
 
-Set Pages source to GitHub Actions and set the same repository variables. `UI_EXPORT` is an optional path relative to ui/ pointing to the public JSON produced by the export job, available at build time. Never include private data. The workflow tests PRs and deploys the production build from main when configured. Rebuild after refreshing the export. The workflow does not produce the nightly data.
+Set Pages source to GitHub Actions and configure the same repository variables. The workflow tests PRs and deploys the production build from main when configured. A local export directory must exist during the build. Use public data for anything deployed to Pages.
 
-## Pending confirmation with workstream 4
+`UI_API_ORIGIN` is an HTTPS origin without a path or trailing slash. The client adds `/api/v1`. Allow the Pages origin and the `ngrok-skip-browser-warning`, `Authorization`, and `Content-Type` request headers in CORS. Expose `Retry-After` so the UI can display the wait time on a 429. The client falls back on transport failures, HTML tunnel responses, and server errors. JSON client errors are shown as API responses.
 
-- List responses are arrays or `{items, has_next}`, with page numbering starting at 1. Bill details include `documents` and `change_set`. Proposal details use GET change-sets. To link all reviews, return `reviews: [{revision, review_id, status}]` on the latest change set. Contract 9 currently has no review listing endpoint. A single latest_review only exposes one analysis.
-- The editor accepts replace, repeal and insert operations. Other parser operations and unparsed instructions require manual transcription. Publishing uses the server's default model. Contract 4a does not specify a model field.
-- Static format pending agreement: `{exported_at, routes}` with GET paths including query strings, excluding the API prefix, mapped to JSON responses. See `ui/tests/sample.json`. History entries use half-open validity intervals. Offline search is literal over exported histories only. Each fallback result is individually marked Export static with its export date; later live reads are not marked static. Semantic search requires live API access and is not silently replaced by literal search. No automatic retries for writes.
-- Test with real review fixtures when available, then verify through the live tunnel and GitHub Pages before closing #8.
+## Data and review workflow
+
+- Live lists page using `page`, `page_size`, and `total`. Their items include `review` summaries and, for manual proposals, an `author` object. Bill documents expose metadata, including whether text exists.
+- Proposal and bill detail views load `GET /change-sets/{id}/reviews` for revision-specific review history. They load the selected review and its result from `GET /reviews/{id}`. Superseded analyses remain accessible in the history.
+- The editor submits structured edits. The proposal endpoints queue the review with the server's default model. Rejected edits show the affected target, reason, and current version or text when supplied by the server. The client keeps the draft and never automatically retries a write. The personal token stays in memory and is sent only on writes.
+- `ui/tests/sample.json` contains labeled synthetic examples in the live API shapes. The tests also exercise the separate static export files and tunnel failure responses.

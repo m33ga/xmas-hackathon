@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { client, encode, list, provisionPath } from "./api.js";
 import { Hero, Watermark, PhotoCredits, Tree } from "./editorial.jsx";
+import { demoResponse } from "./demo.js";
 import "./style.css";
 
 const today = () =>
@@ -50,10 +51,11 @@ function Load({ path, children, optional = false, fallback }) {
     };
   }, [path, retry]);
   if (state.path !== path) return <p role="status">Se încarcă…</p>;
-  if (state.error && fallback) return fallback();
+  if (state.error && fallback)
+    return fallback(state.error, () => again((n) => n + 1));
   if (state.error)
     return optional ? (
-      <small>Indisponibil</small>
+      <small>{state.error.message}</small>
     ) : (
       <p role="alert">
         {state.error.message}{" "}
@@ -108,8 +110,7 @@ function Register({ view, id, initialTerm }) {
   const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState("source");
   const [workflow, setWorkflow] = useState("");
-  const hasReview = (item) =>
-    Boolean(item.latest_review || item.reviews?.length);
+  const hasReview = (item) => Boolean(item.review);
   const formatDate = (value) =>
     /^\d{4}-\d{2}-\d{2}$/.test(value || "")
       ? new Date(value + "T12:00:00").toLocaleDateString("ro-MD", {
@@ -166,9 +167,8 @@ function Register({ view, id, initialTerm }) {
                   item.registered_on,
                   item.title,
                   item.registration_number,
-                  item.author_name,
-                  item.author,
-                  item.origin?.author,
+                  item.author?.name,
+                  item.author?.id,
                 ]
                   .join(" ")
                   .toLocaleLowerCase("ro")
@@ -181,8 +181,7 @@ function Register({ view, id, initialTerm }) {
             if (sort === "risk")
               rows.sort(
                 (a, b) =>
-                  (b.latest_review?.risk_score ?? -1) -
-                  (a.latest_review?.risk_score ?? -1),
+                  (b.review?.risk_score ?? -1) - (a.review?.risk_score ?? -1),
               );
             return (
               <>
@@ -259,7 +258,8 @@ function Register({ view, id, initialTerm }) {
                     </div>
                   )}
                   {rows.map((item) => {
-                    const review = item.latest_review;
+                    const review = item.review;
+                    const count = review?.findings_count ?? review?.findings;
                     const risk = review?.risk_score;
                     return (
                       <a
@@ -280,10 +280,9 @@ function Register({ view, id, initialTerm }) {
                             {[
                               bills
                                 ? formatDate(item.registered_on)
-                                : item.author_name ||
-                                  (item.author || item.origin?.author
-                                    ? "ID autor: " +
-                                      (item.author || item.origin?.author)
+                                : item.author?.name ||
+                                  (item.author?.id
+                                    ? "ID autor: " + item.author.id
                                     : ""),
                               item.responsible_committee,
                             ]
@@ -301,6 +300,13 @@ function Register({ view, id, initialTerm }) {
                               : hasReview(item)
                                 ? "Analize în dosar"
                                 : "Fără analiză"}
+                          {Number.isInteger(count) && (
+                            <small>
+                              {" "}
+                              · {count}{" "}
+                              {count === 1 ? "constatare" : "constatări"}
+                            </small>
+                          )}
                         </span>
                         <span className="entry-status">
                           {statusLabel(item.status) || "Nespecificat"}
@@ -335,9 +341,7 @@ function Register({ view, id, initialTerm }) {
                   {page > 1 && (
                     <a href={link(view, page - 1)}>← Pagina precedentă</a>
                   )}
-                  {(data?.has_next ||
-                    data?.next_page ||
-                    data?.pages > page) && (
+                  {data.page * data.page_size < data.total && (
                     <a href={link(view, page + 1)}>Pagina următoare →</a>
                   )}
                 </div>
@@ -696,6 +700,7 @@ function ReviewResult({
   useEffect(() => {
     onResult?.({
       revision,
+      reviewId: r.review_id,
       risk_score: result.risk_score,
       status: r.status,
       source: sourceMeta?.source,
@@ -713,6 +718,7 @@ function ReviewResult({
       <small>
         Analiză · Revizia {revision || "nespecificată"}
         {Number(latest) > Number(revision) && " · Revizie anterioară"}
+        {r.superseded && " · Analiză înlocuită"}
       </small>
       <h2>
         {Array.isArray(result.findings)
@@ -992,69 +998,45 @@ function Changes({ set }) {
     </>
   );
 }
-function collectReviews(record, latest, selected) {
-  const map = new Map();
-  for (const owner of [record, latest, selected]) {
-    if (!owner) continue;
-    const entries = [
-      ...(Array.isArray(owner.reviews) ? owner.reviews : []),
-      ...(owner.latest_review
-        ? [
-            {
-              ...owner.latest_review,
-              revision:
-                owner.latest_review.revision ??
-                owner.revision ??
-                (owner === record ? latest.revision : undefined),
-            },
-          ]
-        : []),
-    ];
-    for (const review of entries) {
-      const key = review?.review_id || review?.id;
-      if (key)
-        map.set(key, {
-          ...map.get(key),
-          ...Object.fromEntries(
-            Object.entries(review).filter(([, v]) => v != null),
-          ),
-        });
-    }
-  }
-  return [...map.values()];
-}
 const detailTabs = [
   "Prezentare",
   "Modificări",
   "Verificări automate",
   "Impact legislativ",
 ];
-function DetailContent({ record, latest, set, view, id, rev }) {
+function DetailContent({
+  record,
+  latest,
+  set,
+  view,
+  id,
+  rev,
+  reviews,
+  reviewError,
+  retryReviews,
+}) {
   const bill = view === "bill";
   const [tab, setTab] = useState(0);
   const [show, toggle] = useState(false);
   const [loadedReview, setLoadedReview] = useState(null);
-  const reviews = collectReviews(record, latest, set);
-  const current = reviews.filter((r) => Number(r.revision) === Number(rev));
-  const prior = reviews.filter((r) => Number(r.revision) < Number(rev));
-  const latestReview =
-    set.latest_review ||
-    (Number(rev) === Number(latest.revision)
-      ? record.latest_review || latest.latest_review
-      : null);
-  const selectedReview =
-    current.find(
-      (r) =>
-        (r.review_id || r.id) === (latestReview?.review_id || latestReview?.id),
-    ) ||
-    [...current].sort((a, b) =>
-      (b.finished_at || b.created_at || "").localeCompare(
-        a.finished_at || a.created_at || "",
-      ),
-    )[0];
-  const reviewId = selectedReview?.review_id || selectedReview?.id;
+  const current = reviews.filter(
+    (review) => Number(review.revision) === Number(rev),
+  );
+  const prior = reviews.filter(
+    (review) => Number(review.revision) < Number(rev),
+  );
+  const selectedReview = [...current].sort(
+    (a, b) =>
+      Number(Boolean(a.superseded)) - Number(Boolean(b.superseded)) ||
+      (b.created_at || "").localeCompare(a.created_at || "") ||
+      (b.finished_at || "").localeCompare(a.finished_at || ""),
+  )[0];
+  const reviewId = selectedReview?.review_id;
   const matchingReview =
-    Number(loadedReview?.revision) === Number(rev) ? loadedReview : null;
+    loadedReview?.reviewId === reviewId &&
+    Number(loadedReview?.revision) === Number(rev)
+      ? loadedReview
+      : null;
   const currentRisk = matchingReview?.risk_score ?? selectedReview?.risk_score;
   const selectTab = (e, index) => {
     let next;
@@ -1084,10 +1066,10 @@ function DetailContent({ record, latest, set, view, id, rev }) {
             </span>
           ) : (
             <span>
-              {record.author_name
-                ? "Autor · " + record.author_name
-                : latest.origin?.author
-                  ? (DEMO ? "Autor · " : "ID autor · ") + latest.origin.author
+              {record.author?.name
+                ? "Autor · " + record.author.name
+                : record.author?.id || latest.origin?.author
+                  ? "ID autor · " + (record.author?.id || latest.origin.author)
                   : "Autor nespecificat"}
             </span>
           )}
@@ -1187,15 +1169,14 @@ function DetailContent({ record, latest, set, view, id, rev }) {
                   <h2>Documente</h2>
                   {record.documents?.length ? (
                     record.documents.map((doc) => (
-                      <article key={doc.id || doc.title}>
-                        {/^https?:\/\//.test(doc.url) ? (
-                          <a href={doc.url}>{doc.title}</a>
-                        ) : (
-                          <details>
-                            <summary>{doc.title}</summary>
-                            {doc.text || "Document indisponibil"}
-                          </details>
-                        )}
+                      <article key={doc.id}>
+                        <h3>{doc.title}</h3>
+                        <p>
+                          {doc.kind && doc.kind + " · "}
+                          {doc.has_text
+                            ? "Text înregistrat, neafișat în registru."
+                            : "Text indisponibil."}
+                        </p>
                       </article>
                     ))
                   ) : (
@@ -1243,20 +1224,32 @@ function DetailContent({ record, latest, set, view, id, rev }) {
           {tab === 2 && (
             <>
               <h2>Analize ale reviziei {rev}</h2>
-              {!current.length && (
+              {reviewError && (
+                <div role="alert">
+                  {reviewError.message}{" "}
+                  <button type="button" onClick={retryReviews}>
+                    Reîncearcă
+                  </button>
+                </div>
+              )}
+              {!reviewError && !current.length && (
                 <section className="detail-card">
                   <p>Nicio analiză disponibilă pentru această revizie.</p>
                 </section>
               )}
               {current.map((r) => (
                 <a
-                  key={r.review_id || r.id}
+                  key={r.review_id}
                   className="entry review-entry"
-                  href={link("review", r.review_id || r.id, latest.revision)}
+                  href={link("review", r.review_id, latest.revision)}
                 >
                   <span>
                     Revizia {rev} · {status[r.status] || "Analiză disponibilă"}{" "}
-                    <small>Deschide analiza separat</small>
+                    <small>
+                      {r.superseded
+                        ? "Analiză înlocuită"
+                        : "Deschide analiza separat"}
+                    </small>
                   </span>
                   <ChevronRight />
                 </a>
@@ -1275,12 +1268,8 @@ function DetailContent({ record, latest, set, view, id, rev }) {
                   {prior.map((r) => (
                     <a
                       className="entry review-entry"
-                      key={r.review_id || r.id}
-                      href={link(
-                        "review",
-                        r.review_id || r.id,
-                        latest.revision,
-                      )}
+                      key={r.review_id}
+                      href={link("review", r.review_id, latest.revision)}
                     >
                       Analiză anterioară · Revizia {r.revision}
                       <ChevronRight />
@@ -1303,8 +1292,8 @@ function DetailContent({ record, latest, set, view, id, rev }) {
               <section className="detail-card">
                 <h2>Dispoziții afectate</h2>
                 <p>
-                  Impactul nu este disponibil până la efectuarea unei analize
-                  pentru această revizie.
+                  {reviewError?.message ||
+                    "Impactul nu este disponibil până la efectuarea unei analize pentru această revizie."}
                 </p>
               </section>
             ))}
@@ -1379,16 +1368,31 @@ function Details({ view, id, arg }) {
         {(record) => {
           const latest = record.change_set || record;
           const rev = Number(arg) || latest.revision;
-          const render = (set) => (
-            <DetailContent
-              record={record}
-              latest={latest}
-              set={set}
-              view={view}
-              id={id}
-              rev={rev}
-            />
-          );
+          const render = (set) => {
+            const renderDetails = (reviews, reviewError, retryReviews) => (
+              <DetailContent
+                record={record}
+                latest={latest}
+                set={set}
+                view={view}
+                id={id}
+                rev={rev}
+                reviews={reviews}
+                reviewError={reviewError}
+                retryReviews={retryReviews}
+              />
+            );
+            return latest.id && latest.revision ? (
+              <Load
+                path={"/change-sets/" + encode(latest.id) + "/reviews"}
+                fallback={(error, retry) => renderDetails([], error, retry)}
+              >
+                {(data) => renderDetails(list(data))}
+              </Load>
+            ) : (
+              renderDetails([])
+            );
+          };
           return rev === latest.revision || !latest.id ? (
             render(latest)
           ) : (
@@ -1508,7 +1512,7 @@ function Editor({ id, arg, view, source, token }) {
       !draft.title.trim() ||
       edits.some((x) => x.action !== "repeal" && !x.text.trim())
     )
-      return setError("Completați titlul și textele.");
+      return setError(new Error("Completați titlul și textele."));
     setBusy(true);
     try {
       const result = await api.submit(
@@ -1527,7 +1531,7 @@ function Editor({ id, arg, view, source, token }) {
         result.revision,
       );
     } catch (err) {
-      setError(err.message);
+      setError(err);
       setBusy(false);
     }
   }
@@ -1685,7 +1689,38 @@ function Editor({ id, arg, view, source, token }) {
               </a>
             )
           )}
-          {error && <p role="alert">{error}</p>}
+          {error && (
+            <div role="alert">
+              <p>{error.message}</p>
+              {error.validation?.length > 0 && (
+                <ul>
+                  {error.validation.map((message, index) => (
+                    <li key={index}>{message}</li>
+                  ))}
+                </ul>
+              )}
+              {error.rejections?.length > 0 && (
+                <ul>
+                  {error.rejections.map((rejection, index) => (
+                    <li key={index}>
+                      <strong>{rejection.target}</strong>
+                      <p>
+                        {[rejection.kind, rejection.reason]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                      {rejection.current_version && (
+                        <p>Versiunea actuală: {rejection.current_version}</p>
+                      )}
+                      {rejection.current_text && (
+                        <blockquote>{rejection.current_text}</blockquote>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
           <button className="primary" disabled={!API_ORIGIN || !token || busy}>
             {busy ? "Se trimite…" : "Publică și solicită analiza"}
           </button>
@@ -1826,11 +1861,12 @@ function App() {
   const [token, setToken] = useState("");
   api = useMemo(
     () =>
-      client(
-        API_ORIGIN,
-        () => {},
-        DEMO ? async () => ({ ok: true, json: async () => SAMPLE }) : fetch,
-      ),
+      DEMO
+        ? client("https://demo.invalid", "", async (url) => {
+            const path = url.slice("https://demo.invalid/api/v1".length);
+            return demoResponse(SAMPLE, path);
+          })
+        : client(API_ORIGIN, EXPORT_BASE),
     [],
   );
   useEffect(() => {

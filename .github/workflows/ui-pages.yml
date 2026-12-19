@@ -29,12 +29,13 @@ jobs:
         env:
           UI_API_ORIGIN: ${{ vars.UI_API_ORIGIN }}
           UI_EXPORT: ${{ vars.UI_EXPORT }}
+          UI_EXPORT_BASE: ${{ vars.UI_EXPORT_BASE }}
       - uses: actions/upload-pages-artifact@v3
-        if: github.ref == 'refs/heads/main' && (vars.UI_API_ORIGIN != '' || vars.UI_EXPORT != '')
+        if: github.ref == 'refs/heads/main' && (vars.UI_API_ORIGIN != '' || vars.UI_EXPORT != '' || vars.UI_EXPORT_BASE != '')
         with:
           path: ui/dist
   deploy:
-    if: github.ref == 'refs/heads/main' && (vars.UI_API_ORIGIN != '' || vars.UI_EXPORT != '')
+    if: github.ref == 'refs/heads/main' && (vars.UI_API_ORIGIN != '' || vars.UI_EXPORT != '' || vars.UI_EXPORT_BASE != '')
     needs: build
     runs-on: ubuntu-latest
     permissions:

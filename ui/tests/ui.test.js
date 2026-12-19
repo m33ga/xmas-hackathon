@@ -4,43 +4,141 @@ import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 import { build } from "esbuild";
 import { client } from "../src/api.js";
+import { demoResponse } from "../src/demo.js";
 const snapshot = JSON.parse(readFileSync("tests/sample.json"));
 const json = (data) => Response.json(data);
-test("offline reads preserve version dates and never replay writes", async () => {
+const proposal = "manual-3cb2737d-1099-424b-8a22-096cfddfbf19";
+const historical = "31cf713d-216c-4b7a-9771-c3be4f30decb";
+const current = "02f91c4e-0b5d-4733-a8d8-5df61ce644c5";
+const superseded = "eddc2b11-1c1c-4b23-aafb-2997154d3f19";
+const apiOrigin = "https://api.example.org";
+
+test("tree export pages full lists and never substitutes the latest for an older revision", async () => {
   const calls = [];
-  const api = client(
-    "https://example.org",
-    () => {},
-    async (url, options) => {
-      calls.push(options);
-      if (url === "./snapshot.json") return json(snapshot);
-      throw Error();
+  const items = Array.from({ length: 31 }, (_, index) => ({
+    id: String(index),
+  }));
+  const files = {
+    "./export/index.json": { exported_at: "2026-12-19", bills: 31 },
+    "./export/bills.json": { total: 31, items },
+    ["./export/change-sets/" + proposal + ".json"]: {
+      revision: 2,
+      title: "Latest",
     },
+    ["./export/change-sets/" + proposal + "/render.json"]: {
+      text: "Latest wording",
+    },
+    ["./export/change-sets/" + proposal + "/reviews.json"]: [
+      { review_id: historical },
+    ],
+    ["./export/reviews/" + historical + ".json"]: { review_id: historical },
+  };
+  const api = client(apiOrigin, "./export", async (url, options) => {
+    calls.push({ url, options });
+    if (files[url]) return json(files[url]);
+    throw Error("offline");
+  });
+  const path = "/change-sets/" + proposal;
+  const page = await api.readWithSource("/bills?page=2");
+  assert.deepEqual(page.data, {
+    total: 31,
+    page: 2,
+    page_size: 25,
+    items: items.slice(25),
+  });
+  assert.equal(page.exportedAt, "2026-12-19");
+  assert.equal((await api.read(path + "?revision=2")).title, "Latest");
+  assert.equal(
+    (await api.read(path + "/render?revision=2")).text,
+    "Latest wording",
   );
-  const path = "/provisions/md/cp/art-16/alin-3?as_of=";
-  assert.match((await api.read(path + "2020-01-01")).text, /gravă/);
-  await assert.rejects(api.read(path + "2000-01-01"), /lipsește/);
-  assert.equal(calls[0].headers.Authorization, undefined);
+  await assert.rejects(
+    api.read(path + "/render?revision=1"),
+    /doar ultima revizie/,
+  );
+  await assert.rejects(api.read(path + "?revision=1"), /doar ultima revizie/);
+  assert.deepEqual(await api.read(path + "/reviews"), [
+    { review_id: historical },
+  ]);
+  assert.equal(
+    (await api.read("/reviews/" + historical)).review_id,
+    historical,
+  );
+  for (const endpoint of [
+    "/search?q=test",
+    "/provisions/md/cp/art-16?as_of=2026-12-19",
+    "/provisions/md/cp/art-16/history",
+  ])
+    await assert.rejects(api.read(endpoint), /necesită API-ul live/);
   await assert.rejects(api.submit("", {}, "test"), /necunoscut/);
-  assert.equal(calls.length, 4);
-});
-test("write uses the tunnel headers, revision URL and handles stale text", async () => {
-  const api = client(
-    "https://example.org",
-    () => {},
-    async (url, options) => {
-      assert.equal(options.headers.Authorization, "Bearer test");
-      assert.equal(options.headers["ngrok-skip-browser-warning"], "1");
-      assert.equal(
-        url,
-        "https://example.org/api/v1/proposals/manual-demo/revisions",
-      );
-      return Response.json({ current_text: "versiune nouă" }, { status: 409 });
-    },
+  assert.equal(
+    calls.filter(({ options }) => options.method === "POST").length,
+    1,
   );
-  await assert.rejects(api.submit("manual-demo", {}, "test"), /versiune nouă/);
+  assert.ok(
+    calls
+      .filter(({ url }) => url.startsWith("./export"))
+      .every(({ options }) => !options.headers),
+  );
+  assert.equal(
+    calls.filter(({ url }) => url.endsWith("/index.json")).length,
+    1,
+  );
 });
-async function mount(t, origin = "", fixture = snapshot) {
+test("writes preserve structured conflicts, edit rejections, validation and unknown proposals", async () => {
+  const rejection = {
+    target: "md/cp/art-16",
+    kind: "stale",
+    reason: "Revizuiți editarea",
+    current_version: "md/cp/art-16@2026-12-19",
+    current_text: "versiune nouă",
+  };
+  const responses = [
+    Response.json(
+      { detail: { message: "Versiune schimbată", rejections: [rejection] } },
+      { status: 409 },
+    ),
+    Response.json(
+      { detail: { message: "Editare respinsă", rejections: [rejection] } },
+      { status: 422 },
+    ),
+    Response.json(
+      {
+        detail: [
+          { loc: ["body", "edits", 0, "target"], msg: "Field required" },
+        ],
+      },
+      { status: 422 },
+    ),
+    Response.json({ detail: "Propunerea nu există" }, { status: 404 }),
+  ];
+  const api = client(apiOrigin, "./export", async (url, options) => {
+    assert.equal(options.headers.Authorization, "Bearer test");
+    assert.equal(options.headers["ngrok-skip-browser-warning"], "1");
+    assert.equal(
+      url,
+      apiOrigin + "/api/v1/proposals/" + proposal + "/revisions",
+    );
+    assert.equal(options.redirect, "error");
+    return responses.shift();
+  });
+  for (const status of [409, 422]) {
+    await assert.rejects(api.submit(proposal, {}, "test"), (error) => {
+      assert.equal(error.status, status);
+      assert.deepEqual(error.rejections, [rejection]);
+      return true;
+    });
+  }
+  await assert.rejects(api.submit(proposal, {}, "test"), (error) => {
+    assert.match(error.validation[0], /target.*Field required/);
+    return error.status === 422;
+  });
+  await assert.rejects(
+    api.submit(proposal, {}, "test"),
+    /Propunerea nu există/,
+  );
+});
+async function mount(t, origin = "", fixture = snapshot, exportFiles = null) {
   const { window: w } = new JSDOM('<div id="root"></div>', {
     url: "https://example.org/xmas-hackathon/",
     runScripts: "outside-only",
@@ -55,21 +153,25 @@ async function mount(t, origin = "", fixture = snapshot) {
     outfile: "app.js",
     define: {
       API_ORIGIN: JSON.stringify(origin),
-      DEMO: JSON.stringify(!origin),
+      EXPORT_BASE: JSON.stringify(exportFiles ? "./export" : ""),
+      DEMO: JSON.stringify(!origin && !exportFiles),
       SAMPLE: JSON.stringify(fixture),
       "process.env.NODE_ENV": '"production"',
     },
   });
   w.scrollTo = () => {};
+  w.Response = Response;
   const posts = [];
   w.fetch = async (url, opt) => {
     if (opt?.method === "POST") {
       posts.push(JSON.parse(opt.body));
-      return json({ id: "manual-demo", revision: 2 });
+      return json({ id: proposal, revision: 2 });
     }
-    if (url === "./snapshot.json") return json(fixture);
-    const path = url.split("/api/v1")[1];
-    return json(fixture.routes[path] || fixture.routes[path.split("?")[0]]);
+    if (exportFiles)
+      return url in exportFiles
+        ? json(exportFiles[url])
+        : Response.json({}, { status: 404 });
+    return demoResponse(fixture, url.split("/api/v1")[1]);
   };
   w.eval(output.outputFiles.find((f) => f.path.endsWith(".js")).text);
   const doc = w.document;
@@ -82,7 +184,7 @@ async function mount(t, origin = "", fixture = snapshot) {
   }
   return { w, doc, wait, posts };
 }
-test("public navigation works from a Pages subdirectory without an API", async (t) => {
+test("demo navigation works from a Pages subdirectory", async (t) => {
   const { w, doc, wait } = await mount(t);
   await wait(/Codul fiscal/);
   doc.querySelector(".entry").click();
@@ -100,7 +202,7 @@ test("public navigation works from a Pages subdirectory without an API", async (
   await wait(/mai puțin gravă/);
   w.location.hash = "#search/gravă/2026-12-19%7Ctext";
   await wait(/Fragment din exemplul/);
-  w.location.hash = "#proposal/manual-demo/1";
+  w.location.hash = `#proposal/${proposal}/1`;
   await wait(/Obiectul propunerii/);
   doc.querySelector("#detail-tab-1").click();
   await wait(/Text propus/);
@@ -143,49 +245,32 @@ test("member can publish an edit and revise it", async (t) => {
   ]);
 });
 
-test("snapshot source is explicit, live reads recover, semantic search never silently degrades", async () => {
-  const sources = [];
-  let live = false;
-  const api = client(
-    "https://api.example.org",
-    (value) => sources.push(value),
-    async (url) => {
-      if (url === "./snapshot.json") return json(snapshot);
-      if (live) return json({ items: [] });
-      throw Error("offline");
-    },
-  );
-  const fallback = await api.readWithSource("/bills?page=1");
-  assert.equal(fallback.source, "snapshot");
-  assert.equal(fallback.exportedAt, snapshot.exported_at);
-  await assert.rejects(
-    api.read("/search?q=gravă&mode=semantic&as_of=2026-12-19"),
-    /semantică necesită un API activ/,
-  );
-  live = true;
+test("HTML tunnel errors fall back while JSON not-found and rate limits remain visible", async () => {
+  let response = () =>
+    new Response("<html>ERR_NGROK_3200</html>", { status: 404 });
+  const api = client(apiOrigin, "./export", async (url) => {
+    if (url.endsWith("/index.json")) return json({ exported_at: "2026-12-19" });
+    if (url === "./export/bills.json") return json({ total: 0, items: [] });
+    return response();
+  });
+  assert.equal((await api.readWithSource("/bills?page=1")).source, "snapshot");
+  response = () =>
+    Response.json({ detail: "Dosarul nu există" }, { status: 404 });
+  await assert.rejects(api.read("/bills?page=1"), /Dosarul nu există/);
+  response = () =>
+    Response.json({}, { status: 429, headers: { "Retry-After": "90" } });
+  await assert.rejects(api.read("/bills?page=1"), /90 secunde/);
+  response = () => json({ page: 1, page_size: 25, total: 0, items: [] });
   assert.equal((await api.readWithSource("/bills?page=1")).source, "live");
-  assert.equal(sources.at(-1), null);
 });
-test("client preserves 401 and 403 errors instead of using fallback; writes are never replayed", async () => {
-  for (const code of [401, 403, 404, 429]) {
-    let calls = 0;
-    const api = client(
-      "https://api.example.org",
-      () => assert.fail("unexpected fallback"),
-      async () => {
-        calls++;
-        return Response.json({}, { status: code });
-      },
-    );
-    await assert.rejects(api.read("/bills?page=1"), new RegExp(String(code)));
-    assert.equal(calls, 1);
-    if (code === 401 || code === 403) {
-      await assert.rejects(
-        api.submit(null, {}, "test"),
-        code === 401 ? /Token invalid/ : /permisiunea/,
-      );
-      assert.equal(calls, 2);
-    }
+test("JSON authorization errors are preserved without static fallback", async () => {
+  for (const code of [401, 403]) {
+    const api = client(apiOrigin, "./export", async (url) => {
+      assert.ok(url.startsWith(apiOrigin));
+      return Response.json({}, { status: code });
+    });
+    await assert.rejects(api.read("/bills?page=1"), { status: code });
+    await assert.rejects(api.submit(null, {}, "test"), { status: code });
   }
 });
 test("editorial register controls work without inventing review or legal status", async (t) => {
@@ -227,7 +312,7 @@ test("editorial register controls work without inventing review or legal status"
 });
 test("detail tabs operate by keyboard, unreviewed revision is not assigned an old score", async (t) => {
   const { w, doc, wait } = await mount(t);
-  w.location.hash = "#proposal/manual-demo/2";
+  w.location.hash = `#proposal/${proposal}/2`;
   await wait(/Obiectul propunerii/);
   const first = doc.querySelector("#detail-tab-0");
   assert.equal(first.tabIndex, 0);
@@ -261,23 +346,29 @@ test("detail tabs operate by keyboard, unreviewed revision is not assigned an ol
 // Artificial response variations are strictly unit-test data, never shipped in the demo or corpus.
 test("populated register supports sorting and actual status; missing statuses do not invent outcomes", async (t) => {
   const fixture = structuredClone(snapshot);
-  fixture.routes["/bills?page=1"] = [
-    {
-      id: "test-z",
-      title: "Zeta test",
-      status: "Test status B",
-      latest_review: { risk_score: 25 },
-    },
-    {
-      id: "test-a",
-      title: "Alpha test",
-      status: "Test status A",
-      latest_review: { risk_score: 90 },
-    },
-    { id: "test-b", title: "Beta test" },
-  ];
+  fixture.routes["/bills?page=1"] = {
+    page: 1,
+    page_size: 3,
+    total: 4,
+    items: [
+      {
+        id: "test-z",
+        title: "Zeta test",
+        status: "Test status B",
+        review: { risk_score: 25 },
+      },
+      {
+        id: "test-a",
+        title: "Alpha test",
+        status: "Test status A",
+        review: { risk_score: 90 },
+      },
+      { id: "test-b", title: "Beta test" },
+    ],
+  };
   const { w, doc, wait } = await mount(t, "", fixture);
   await wait(/Zeta test/);
+  assert.ok(doc.querySelector('a[href="#bills/2/"]'));
   const select = doc.querySelector(".sort-label select");
   select.value = "title";
   select.dispatchEvent(new w.Event("change", { bubbles: true }));
@@ -303,16 +394,27 @@ test("populated register supports sorting and actual status; missing statuses do
     /Zeta test/,
   );
 });
-test("merge reviews across historical and latest payloads; impact uses historical base date and parser evidence", async (t) => {
+test("review listing preserves historical evidence and prefers the active review", async (t) => {
   const fixture = structuredClone(snapshot);
-  fixture.routes["/change-sets/manual-demo"].latest_review = {
-    review_id: "new",
-    revision: 2,
-    status: "done",
-    risk_score: 15,
-  };
-  const old = fixture.routes["/change-sets/manual-demo?revision=1"];
-  old.reviews = [];
+  fixture.routes[`/change-sets/${proposal}/reviews`].push(
+    {
+      review_id: superseded,
+      revision: 2,
+      superseded: true,
+      status: "done",
+      risk_score: 99,
+      created_at: "2026-12-19T12:00:00Z",
+    },
+    {
+      review_id: current,
+      revision: 2,
+      superseded: false,
+      status: "done",
+      risk_score: 15,
+      created_at: "2026-12-19T11:00:00Z",
+    },
+  );
+  const old = fixture.routes[`/change-sets/${proposal}?revision=1`];
   old.title = "Titlu din prima revizie";
   old.ops[0].confidence = "model";
   old.ops[0].source = {
@@ -320,16 +422,17 @@ test("merge reviews across historical and latest payloads; impact uses historica
     unit: "test-unit",
     quote: "Fragment de test din sursă.",
   };
-  fixture.routes["/reviews/demo"].affected = ["md/cp/art-16/alin-3"];
-  fixture.routes["/reviews/new"] = {
+  fixture.routes[`/reviews/${historical}`].result.affected = [
+    "md/cp/art-16/alin-3",
+  ];
+  fixture.routes[`/reviews/${current}`] = {
+    review_id: current,
     revision: 2,
-    change_set_id: "manual-demo",
-    risk_score: 15,
-    findings: [],
-    affected: [],
+    change_set_id: proposal,
+    result: { risk_score: 15, findings: [], affected: [] },
   };
   const { w, doc, wait } = await mount(t, "", fixture);
-  w.location.hash = "#proposal/manual-demo/1";
+  w.location.hash = `#proposal/${proposal}/1`;
   await wait(/Titlu din prima revizie/);
   doc.querySelector("#detail-tab-1").click();
   await wait(/Fragment de test din sursă/);
@@ -340,7 +443,7 @@ test("merge reviews across historical and latest payloads; impact uses historica
   doc.querySelector("#detail-tab-3").click();
   await wait(/Modelul sau regulile au identificat/);
   assert.ok(doc.querySelector('.impact-list a[href$="/2026-12-19"]'));
-  w.location.hash = "#proposal/manual-demo/2";
+  w.location.hash = `#proposal/${proposal}/2`;
   await wait(/Risc de analiză|Sinteză/);
   await wait(/15\/100/);
   doc.querySelector("#detail-tab-2").click();
@@ -375,27 +478,30 @@ test("authentication returns to the unsent draft and provision IDs validate usin
 });
 test("refreshing a queued analysis updates the detail summary without reloading the application", async (t) => {
   const fixture = structuredClone(snapshot);
-  fixture.routes["/change-sets/manual-demo"].latest_review = {
-    review_id: "current",
+  fixture.routes[`/change-sets/${proposal}/reviews`].push({
+    review_id: current,
     revision: 2,
     status: "queued",
-  };
-  fixture.routes["/reviews/current"] = {
+  });
+  fixture.routes[`/reviews/${current}`] = {
+    review_id: current,
     revision: 2,
     status: "queued",
-    change_set_id: "manual-demo",
+    change_set_id: proposal,
+    result: null,
   };
   const { w, doc, wait } = await mount(t, "https://api.example.org", fixture);
-  w.location.hash = "#proposal/manual-demo/2";
+  w.location.hash = `#proposal/${proposal}/2`;
   await wait(/Obiectul propunerii/);
   doc.querySelector("#detail-tab-2").click();
   await wait(/Actualizează/);
-  fixture.routes["/reviews/current"] = {
+  fixture.routes[`/reviews/${current}`] = {
+    review_id: current,
     revision: 2,
     status: "done",
     result: {
       revision: 2,
-      change_set_id: "manual-demo",
+      change_set_id: proposal,
       risk_score: 44,
       findings: [],
       affected: [],
@@ -412,7 +518,7 @@ test("refreshing a queued analysis updates the detail summary without reloading 
     await new Promise((resolve) => setTimeout(resolve, 10));
   assert.match(doc.querySelector(".detail-summary").textContent, /44\/100/);
   assert.match(doc.querySelector(".detail-summary").textContent, /Analizat/);
-  assert.equal(w.location.hash, "#proposal/manual-demo/2");
+  assert.equal(w.location.hash, `#proposal/${proposal}/2`);
 });
 
 test("command search opens by keyboard and filters the parliamentary register", async (t) => {
@@ -443,7 +549,7 @@ test("command search opens by keyboard and filters the parliamentary register", 
 
 test("findings open evidence at the cited version and offer the score method", async (t) => {
   const { w, doc, wait } = await mount(t);
-  w.location.hash = "#review/demo/2";
+  w.location.hash = `#review/${historical}/2`;
   await wait(/Constatări juridice/);
   assert.match(
     doc.querySelector(".score-method summary").textContent,
@@ -492,4 +598,21 @@ test("draft import adds UTF-8 text for review without publishing", async (t) => 
     "Text propus pentru dispoziție.",
   );
   assert.deepEqual(posts, []);
+});
+
+test("the export-only UI shows bill document metadata and requires live access for search", async (t) => {
+  const bills = snapshot.routes["/bills?page=1"];
+  const id = bills.items[0].id;
+  const { w, doc, wait } = await mount(t, "", snapshot, {
+    "./export/index.json": { exported_at: "2026-12-19", bills: 1 },
+    "./export/bills.json": { total: bills.total, items: bills.items },
+    ["./export/bills/" + id + ".json"]: snapshot.routes["/bills/" + id],
+    "./export/change-sets/bill-484-2026/reviews.json": [],
+  });
+  await wait(/Export static · 2026-12-19/);
+  doc.querySelector(".register-entry").click();
+  await wait(/Text înregistrat, neafișat în registru/);
+  assert.equal(doc.querySelector(".detail-card a[href*=undefined]"), null);
+  w.location.hash = "#search/gravă/2026-12-19%7Ctext";
+  await wait(/necesită API-ul live/);
 });

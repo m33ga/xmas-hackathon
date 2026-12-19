@@ -1,19 +1,31 @@
 {
   "exported_at": "2026-12-19",
   "routes": {
-    "/bills?page=1": [
-      {
-        "id": "13273374-7799-4689-8965-4279d9dedb68",
-        "registration_number": 484,
-        "registered_on": "2026-12-18",
-        "title": "Proiectul de lege pentru modificarea articolului 102 din Codul fiscal",
-        "status": "Exemplu din contract"
-      }
-    ],
+    "/bills?page=1": {
+      "page": 1,
+      "page_size": 25,
+      "total": 1,
+      "items": [
+        {
+          "id": "13273374-7799-4689-8965-4279d9dedb68",
+          "registration_number": 484,
+          "registered_on": "2026-12-18",
+          "title": "Proiectul de lege pentru modificarea articolului 102 din Codul fiscal",
+          "status": "Exemplu din contract"
+        }
+      ]
+    },
     "/bills/13273374-7799-4689-8965-4279d9dedb68": {
       "title": "Proiectul de lege pentru modificarea articolului 102 din Codul fiscal",
       "status": "Exemplu din contract",
-      "documents": [],
+      "documents": [
+        {
+          "id": "1ca82aed-e4ba-4b54-854a-2bde8bf39b80",
+          "title": "Proiect de lege (exemplu)",
+          "kind": "proiect",
+          "has_text": true
+        }
+      ],
       "change_set": {
         "id": "bill-484-2026",
         "revision": 1,
@@ -23,26 +35,50 @@
         "status": "not_reviewable"
       }
     },
-    "/proposals?page=1": [
-      {
-        "id": "manual-demo",
-        "title": "Pedeapsă mai mică pentru corupere pasivă",
-        "revision": 2,
-        "author": "Exemplu",
-        "reviews": [{ "revision": 1, "review_id": "demo" }]
-      }
-    ],
-    "/change-sets/manual-demo": {
-      "title": "Pedeapsă mai mică pentru corupere pasivă",
-      "id": "manual-demo",
-      "revision": 2,
-      "origin": { "kind": "manual", "author": "Exemplu" },
-      "base_date": "2026-12-19",
-      "ops": [{ "op": "repeal", "target": "md/cp/art-326/alin-3" }],
-      "reviews": [{ "revision": 1, "review_id": "demo" }]
+    "/proposals?page=1": {
+      "page": 1,
+      "page_size": 25,
+      "total": 1,
+      "items": [
+        {
+          "id": "manual-3cb2737d-1099-424b-8a22-096cfddfbf19",
+          "title": "Pedeapsă mai mică pentru corupere pasivă",
+          "revision": 2,
+          "author": {
+            "id": "9b82114b-feaa-4efa-bd33-5eac26643bf5",
+            "name": "Autor de exemplu"
+          },
+          "review": {
+            "review_id": "31cf713d-216c-4b7a-9771-c3be4f30decb",
+            "status": "done",
+            "risk_score": 36,
+            "findings_count": 1
+          }
+        }
+      ]
     },
-    "/change-sets/manual-demo?revision=1": {
-      "id": "manual-demo",
+    "/change-sets/manual-3cb2737d-1099-424b-8a22-096cfddfbf19": {
+      "title": "Pedeapsă mai mică pentru corupere pasivă",
+      "id": "manual-3cb2737d-1099-424b-8a22-096cfddfbf19",
+      "revision": 2,
+      "origin": {
+        "kind": "manual",
+        "author": "9b82114b-feaa-4efa-bd33-5eac26643bf5"
+      },
+      "base_date": "2026-12-19",
+      "ops": [
+        {
+          "op": "repeal",
+          "target": "md/cp/art-326/alin-3"
+        }
+      ],
+      "author": {
+        "id": "9b82114b-feaa-4efa-bd33-5eac26643bf5",
+        "name": "Autor de exemplu"
+      }
+    },
+    "/change-sets/manual-3cb2737d-1099-424b-8a22-096cfddfbf19?revision=1": {
+      "id": "manual-3cb2737d-1099-424b-8a22-096cfddfbf19",
       "revision": 1,
       "base_date": "2026-12-19",
       "ops": [
@@ -53,27 +89,8 @@
         }
       ]
     },
-    "/change-sets/manual-demo/render?revision=1": {
+    "/change-sets/manual-3cb2737d-1099-424b-8a22-096cfddfbf19/render?revision=1": {
       "text": "La articolul 326, alineatul (1) va avea următorul cuprins: ..."
-    },
-    "/reviews/demo": {
-      "revision": 1,
-      "change_set_id": "manual-demo",
-      "review_id": "demo",
-      "risk_score": 36,
-      "model": "qwen3-8b-q4",
-      "mode": "harness",
-      "affected": ["md/cp/art-326/alin-1", "md/cp/art-16/alin-3"],
-      "findings": [
-        {
-          "severity": "high",
-          "source": "check",
-          "title": "Schimbarea categoriei infracțiunii",
-          "explanation": "Exemplu din contractul 6. Maximul pedepsei scade de la 7 la 5 ani.",
-          "target": "md/cp/art-326/alin-1",
-          "citations": ["md/cp/art-16/alin-3@2009-04-14"]
-        }
-      ]
     },
     "/provisions/md/cp/art-16/alin-3/history": [
       {
@@ -88,6 +105,51 @@
         "valid_from": "2024-01-25",
         "text": "(1) Pretinderea, acceptarea sau primirea ..."
       }
-    ]
+    ],
+    "/change-sets/bill-484-2026/reviews": [],
+    "/change-sets/manual-3cb2737d-1099-424b-8a22-096cfddfbf19/reviews": [
+      {
+        "review_id": "31cf713d-216c-4b7a-9771-c3be4f30decb",
+        "revision": 1,
+        "model": "qwen3-8b-q4",
+        "mode": "harness",
+        "risk_score": 36,
+        "status": "done",
+        "superseded": false,
+        "created_at": "2026-12-19T10:00:00Z",
+        "finished_at": "2026-12-19T10:01:00Z"
+      }
+    ],
+    "/reviews/31cf713d-216c-4b7a-9771-c3be4f30decb": {
+      "review_id": "31cf713d-216c-4b7a-9771-c3be4f30decb",
+      "revision": 1,
+      "model": "qwen3-8b-q4",
+      "mode": "harness",
+      "risk_score": 36,
+      "status": "done",
+      "superseded": false,
+      "created_at": "2026-12-19T10:00:00Z",
+      "finished_at": "2026-12-19T10:01:00Z",
+      "change_set_id": "manual-3cb2737d-1099-424b-8a22-096cfddfbf19",
+      "result": {
+        "revision": 1,
+        "change_set_id": "manual-3cb2737d-1099-424b-8a22-096cfddfbf19",
+        "review_id": "31cf713d-216c-4b7a-9771-c3be4f30decb",
+        "risk_score": 36,
+        "model": "qwen3-8b-q4",
+        "mode": "harness",
+        "affected": ["md/cp/art-326/alin-1", "md/cp/art-16/alin-3"],
+        "findings": [
+          {
+            "severity": "high",
+            "source": "check",
+            "title": "Schimbarea categoriei infracțiunii",
+            "explanation": "Exemplu din contractul 6. Maximul pedepsei scade de la 7 la 5 ani.",
+            "target": "md/cp/art-326/alin-1",
+            "citations": ["md/cp/art-16/alin-3@2009-04-14"]
+          }
+        ]
+      }
+    }
   }
 }
