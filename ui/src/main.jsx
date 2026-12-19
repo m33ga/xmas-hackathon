@@ -1047,7 +1047,10 @@ function DetailContent({ record, latest, set, view, id, rev }) {
                   className="entry review-entry"
                   href={link("review", r.review_id || r.id, latest.revision)}
                 >
-                  Revizia {rev} · {status[r.status] || "Vezi analiza"}
+                  <span>
+                    Revizia {rev} · {status[r.status] || "Analiză disponibilă"}{" "}
+                    <small>Deschide analiza separat</small>
+                  </span>
                   <ChevronRight />
                 </a>
               ))}
