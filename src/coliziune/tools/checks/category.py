@@ -1,7 +1,8 @@
 """Offence category (Criminal Code art. 16) and limitation period (art. 60 alin. (1)) checks.
 
 Both checks compare the maximum penalty of a provision before and after a change. The thresholds are
-the ones in force in 2026; confirm them against the official text when art. 16 or art. 60 is amended.
+those of the 2009 republication (MO 72-74/2009, art. 195), unchanged in the 2016 consolidated text;
+update them when art. 16 or art. 60 alin. (1) is amended.
 Finding titles and explanations are in Romanian: members of Parliament read them.
 """
 
