@@ -100,7 +100,7 @@ One Postgres database with the `vector` and `unaccent` extensions.
 ## Indexing
 
 - One chunk per paragraph, prefixed with its law, article and heading so the chunk makes sense alone.
-- Full-text search uses a Romanian configuration with `unaccent`, so "pînă" and "până" match.
+- Full-text search uses the `ro_unaccent` configuration (Romanian stemming plus `unaccent`) over text passed through `ro_fold`, which writes â as î, so "pînă" and "până" match. Both are defined in `db/migrations/0001_init.sql`.
 - Embeddings come from one fixed multilingual model, independent of the chat model, so swapping chat models never changes retrieval. Proposed: bge-m3.
 - Only versions in force are searched by default. Searching as of a date filters on `valid_from` and `valid_to`.
 

@@ -1,0 +1,11 @@
+# Model registry, docs/contracts.md section 8.
+# Example entry; the real list is chosen by the benchmark (docs/evaluation.md).
+models:
+  - id: qwen3-8b-q4
+    endpoint: http://localhost:1234/v1
+    model: qwen/qwen3-8b
+    tool_calling: native
+    context: 32768
+    temperature: 0.1
+    notes: Q4_K_M, LM Studio
+hardware: "fill in: CPU, GPU, VRAM, RAM"

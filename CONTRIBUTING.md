@@ -1,5 +1,20 @@
 # Contributing
 
+## Getting Started
+
+You need [uv](https://docs.astral.sh/uv/) and Docker.
+
+```
+uv sync
+cp .env.example .env
+docker compose up -d --wait
+uv run coliziune db migrate
+uv run pytest                  # unit tests
+uv run pytest -m integration   # tests that need Postgres
+```
+
+The code layout and import rules are in [.ai-factory/ARCHITECTURE.md](.ai-factory/ARCHITECTURE.md). New tables go in a new numbered file in `db/migrations/`; never edit a migration that is already on `main`.
+
 ## Workflow
 
 We use **trunk-based development**: `main` is the single long-lived branch, and all work happens in short-lived branches merged back through pull requests.
@@ -43,7 +58,9 @@ Because we squash and merge, the pull request title becomes the commit on `main`
 |-------|--------------|------|
 | Conventional Commits | Validates the pull request title and every commit message | On every pull request |
 | Branch Name | Validates the branch naming convention | On every pull request |
-| pre-commit + gitleaks | Local secret scanning, whitespace and YAML hygiene, commit message format | Before every local commit |
+| CI: Lint | `ruff check` and `ruff format --check` | On every pull request and push to `main` |
+| CI: Tests | Unit tests, integration tests against Postgres with pgvector, a fresh `coliziune db migrate` | On every pull request and push to `main` |
+| pre-commit + gitleaks | Local secret scanning, whitespace and YAML hygiene, ruff, commit message format | Before every local commit |
 
 To enable the local hooks once per clone:
 

@@ -209,6 +209,7 @@ One instruction from an amending law or a bill, parsed. Produced by the amendmen
 | `position` | For `insert`: `{"after": "<id>"}` or `{"before": "<id>"}` |
 | `find` | For `substitute` and `delete_words`: the words to find; `text` holds the replacement |
 | `confidence` | `rule` (matched a known formula), `model` (resolved with model help, needs review), `unparsed` |
+| `source` | Where the instruction came from. `null` for operations built from manual edits (contract 4a) |
 
 `ParseResult` is `{"ops": [...], "unparsed": [{"quote": "...", "reason": "..."}]}`. Nothing is guessed: an instruction the parser cannot read goes to `unparsed`.
 
@@ -323,7 +324,7 @@ Result:
   "mode": "harness",
   "findings": [ "... contract 6 ..." ],
   "affected": ["md/cf/art-101/alin-1", "md/cf/art-102/alin-14"],
-  "risk_score": 42,
+  "risk_score": 51,
   "grounding": {"retrieved": 37, "cited": 9, "rejected": 1, "dropped": 0},
   "usage": {"tokens_in": 18450, "tokens_out": 1210, "tool_calls": 11, "seconds": 74.2},
   "hardware": "see model registry",
@@ -331,7 +332,7 @@ Result:
 }
 ```
 
-`affected` lists provision ids the review considers affected, used for recall and precision. `risk_score` is `min(100, 6 + 30·high + 15·medium + 8·low)` over findings.
+`affected` lists provision ids the review considers affected, used for recall and precision. `risk_score` is `min(100, 6 + 30·high + 15·medium + 8·low)` over findings (51 in the example above: one high and one medium finding). A review with no findings scores 6.
 
 ## 8. Model registry
 
