@@ -53,7 +53,8 @@ Owns draft laws and the parser that turns amendment wording into operations.
 - Parliament portal client: bill list, details, document download through `/preview`.
 - Choosing the best document per bill (editable version first), extraction, OCR fallback.
 - The amendment parser (contract 3): rules for the standard formulas, `unparsed` for the rest. Used by both bills and consolidation.
-- Change set builder (contract 4): resolving targets against the corpus at the base date.
+- Change set builder (contract 4): resolving targets against the corpus at the base date, with a new revision when a bill's text changes.
+- Manual proposals: `from_edits` (contract 4a edits to operations) and `render` (operations to amendment wording in the official form), with a round-trip test against the parser.
 - Database migrations for bill tables.
 - `coliziune bills sync`.
 
@@ -85,7 +86,8 @@ Owns running a review with any model, and the system around it.
 - Model registry (contract 8) and model construction with Pydantic AI for each entry.
 - The review procedure, both tool-calling paths (native and structured), the tool budget and the grounding guard.
 - The three modes: `bare`, `rag`, `harness`.
-- Review queue (one review at a time on the GPU) and the HTTP API (contract 9) with token auth, CORS for GitHub Pages and rate limits.
+- Manual proposals and revisions: `POST /proposals`, `POST /proposals/{id}/revisions`, marking reviews of older revisions.
+- Review queue (one review at a time on the GPU, manual proposals before overnight bill reviews) and the HTTP API (contract 9) with token auth, CORS for GitHub Pages and rate limits.
 - Scheduler for the daily jobs, run logs, ngrok setup, static JSON export as a demo fallback.
 - `coliziune api serve`, `reviews run-queue`.
 
