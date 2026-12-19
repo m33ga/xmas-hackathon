@@ -19,3 +19,20 @@ def window(text: str, start: int, end: int, radius: int = SNIPPET_RADIUS) -> str
     before = ELLIPSIS if left > 0 else ""
     after = ELLIPSIS if right < len(text) else ""
     return f"{before}{text[left:right]}{after}"
+
+
+_UNIT_WORDS = {"art": "art.", "alin": "alin.", "pct": "pct.", "lit": "lit."}
+
+
+def cited_as(provision_id: str) -> str:
+    """A provision id as a Romanian citation: `md/cp/art-60/alin-1/lit-a` is "art. 60 alin. (1) lit. a)"."""
+    parts = []
+    for unit in provision_id.split("/")[2:]:
+        kind, _, value = unit.partition("-")
+        value = value.replace("-", "^")
+        if kind == "alin":
+            value = f"({value})"
+        elif kind == "lit":
+            value = f"{value})"
+        parts.append(f"{_UNIT_WORDS[kind]} {value}")
+    return " ".join(parts)

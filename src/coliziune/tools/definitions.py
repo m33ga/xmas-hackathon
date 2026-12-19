@@ -68,5 +68,39 @@ def defines(stems: set[str], text: str) -> tuple[tuple[int, int], int] | None:
     return best
 
 
+_TERM_BY_PRIN_RE = re.compile(r"\bprin (?P<term>[^.;:]{1,160}?) se inteleg(?:e)?\b")
+_TERM_BY_CONSIDERA_RE = re.compile(r"(?P<term>[^.;:()]{1,160}?) se considera\b")
+MAX_TERM_WORDS = 8
+"""A longer defined phrase is a description, not a term the rest of the law can use by name."""
+
+
+def defined_terms(text: str) -> list[str]:
+    """The terms `text` defines, as written in it: "Prin persoană publică se înțelege" gives
+    "persoană publică", "Infracțiuni ușoare se consideră" gives "Infracțiuni ușoare"."""
+    folded = fulltext.fold(text)  # one character per character, so spans hold in `text`
+    terms: list[str] = []
+    for pattern in (_TERM_BY_PRIN_RE, _TERM_BY_CONSIDERA_RE):
+        for match in pattern.finditer(folded):
+            start, end = match.span("term")
+            term = text[start:end].strip(" ,\n")
+            words = fulltext.WORD_RE.findall(term)
+            if words and len(words) <= MAX_TERM_WORDS and term[0].isalpha() and term not in terms:
+                terms.append(term)
+    return terms
+
+
+def term_stems(term: str) -> list[str]:
+    """The stems of every word of a term, in order: the form `uses_term` looks for."""
+    return [fulltext.stem(word) for word in fulltext.WORD_RE.findall(term)]
+
+
+def uses_term(text: str, stems: list[str]) -> bool:
+    """True when `text` has the term's words in a row, in any form: "infracțiunii ușoare" uses
+    "infracțiuni ușoare"."""
+    words = term_stems(text)
+    size = len(stems)
+    return size > 0 and any(words[i : i + size] == stems for i in range(len(words) - size + 1))
+
+
 def _stems(text: str) -> set[str]:
     return {fulltext.stem(word) for word in fulltext.WORD_RE.findall(text) if len(fulltext.fold(word)) >= 2}
