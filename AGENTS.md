@@ -15,6 +15,7 @@ Coliziune reviews Moldovan draft laws with a small open model on local hardware,
 ## Project Structure
 ```
 src/coliziune/      # One package, one module per area (see .ai-factory/ARCHITECTURE.md)
+ui/                 # Romanian React app, esbuild, Node tests (docs/ui.md)
 db/migrations/      # SQL migrations
 config/models.yaml  # Model registry
 bench/golden/       # Golden benchmark cases

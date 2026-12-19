@@ -1,0 +1,41 @@
+# Legislative UI (issue #8)
+
+React 19, Lucide icons, CSS and esbuild live in `ui/`. Hash routes and relative assets work under a repository subdirectory. Use Node 24 or later.
+
+## Local development
+
+From the repository root:
+
+```sh
+cd ui
+npm ci
+npm test
+npm run build -- --demo
+```
+
+Open `ui/dist/index.html` in a browser. Rebuild after edits. The demo embeds examples adapted from contracts 3, 4, 4a, 6 and 7. These are incomplete UI test cases, never legal evidence, training data or benchmark results. Open Propuneri, switch to Propuneri publice, choose the example, then select revision 1 and the Verificări automate tab. Open Legi and search for "gravă" to see the version history. The editorial hero uses the three original, locally bundled Wikimedia Commons photographs; see `ui/src/photos/README.md` for credits. No image CDN or external font is needed. The demo disables publishing.
+
+The register filters and sorts the loaded page only; workflow choices come from the returned status field, not inferred voting outcomes. Detail tabs display the selected revision, parser provenance, review evidence, and affected provision IDs only when the backend reports them. Undated review references are not linked to a current version of the law. Risk scores are not percentages or legal verdicts.
+
+## API and Pages
+
+Generate the public export on a checkout that supports `uv run coliziune ops export`.
+From `ui/`, point the build at the resulting directory:
+
+```sh
+UI_API_ORIGIN=https://your-tunnel.example UI_EXPORT=../public-export npm run build
+python3 -m http.server 8098 --bind 127.0.0.1 --directory dist
+```
+
+`UI_EXPORT` copies the directory into `dist/export`. Alternatively, set `UI_EXPORT_BASE` to the URL or relative path of an independently hosted export. The directory starts with `index.json` and serves files such as `bills.json`, `proposals.json`, `bills/{id}.json`, `change-sets/{id}.json`, `change-sets/{id}/render.json`, `change-sets/{id}/reviews.json`, and `reviews/{id}.json`. The UI pages the exported lists locally, shows the export timestamp, and requires the live API for earlier change-set revisions, provisions, history, and search.
+
+Set Pages source to GitHub Actions and configure the same repository variables. The workflow tests PRs and deploys the production build from main when configured. A local export directory must exist during the build. Use public data for anything deployed to Pages.
+
+`UI_API_ORIGIN` is an HTTPS origin without a path or trailing slash. The client adds `/api/v1`. Allow the Pages origin and the `ngrok-skip-browser-warning`, `Authorization`, and `Content-Type` request headers in CORS. Expose `Retry-After` so the UI can display the wait time on a 429. The client falls back on transport failures, HTML tunnel responses, and server errors. JSON client errors are shown as API responses.
+
+## Data and review workflow
+
+- Live lists page using `page`, `page_size`, and `total`. Their items include `review` summaries and, for manual proposals, an `author` object. Bill documents expose metadata, including whether text exists.
+- Proposal and bill detail views load `GET /change-sets/{id}/reviews` for revision-specific review history. They load the selected review and its result from `GET /reviews/{id}`. Superseded analyses remain accessible in the history.
+- The editor submits structured edits. The proposal endpoints queue the review with the server's default model. Rejected edits show the affected target, reason, and current version or text when supplied by the server. The client keeps the draft and never automatically retries a write. The personal token stays in memory and is sent only on writes.
+- `ui/tests/sample.json` contains labeled synthetic examples in the live API shapes. The tests also exercise the separate static export files and tunnel failure responses.

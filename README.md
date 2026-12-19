@@ -14,3 +14,7 @@ Coliziune reviews draft laws for the Parliament of the Republic of Moldova with 
 | [docs/workstreams.md](docs/workstreams.md) | The five parts of the work and their owners |
 | [.ai-factory/ROADMAP.md](.ai-factory/ROADMAP.md) | Milestones |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Development workflow |
+
+## Web interface
+
+See [UI setup and GitHub Pages](docs/ui.md) for the Romanian React app in `ui/`, local demo and API configuration.
