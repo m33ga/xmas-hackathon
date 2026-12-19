@@ -10,7 +10,7 @@ cp .env.example .env
 docker compose up -d --wait
 uv run coliziune db migrate
 uv run pytest                  # unit tests
-uv run pytest -m integration   # tests that need Postgres
+uv run pytest -m integration   # tests that need Postgres, each run in its own temporary database
 ```
 
 To run a review without a GPU, start the scripted model and review a change set with it:
@@ -39,6 +39,8 @@ The HTTP API is `uv run coliziune api serve` (docs at http://127.0.0.1:8000/api/
 The daily pipeline is `uv run coliziune ops daily`: the steps in `config/schedule.yaml` run in order as separate commands, with logs in `data/logs/<date>/`. To run it unattended, keep `uv run coliziune ops schedule --at 02:00` running (or schedule `ops daily` with cron or Windows Task Scheduler). `uv run coliziune ops runs` shows the run log.
 
 To reach the API from the internet for the demo, keep `uv run coliziune api serve` and `uv run coliziune ops tunnel` running (needs ngrok with its authtoken configured; set `NGROK_DOMAIN`, `CORS_ORIGINS` and `TRUST_FORWARDED=1` in `.env`). It prints the public URL and checks `/api/v1/health` through it.
+
+Integration tests never touch your data: `tests/conftest.py` creates a uniquely named database (`coliziune_test_...`) on the server `DATABASE_URL` points at, migrates it, runs the session against it and drops it, so two runs at once do not collide. The database user needs the `CREATEDB` right (the Docker and CI user has it).
 
 Tests are packages: shared test data goes in a module such as `tests/<area>/examples.py`, never imported from `conftest.py`.
 
