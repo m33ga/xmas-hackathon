@@ -27,7 +27,9 @@ def test_the_shipped_schedule_is_valid():
 def test_available_knows_existing_commands():
     assert available("bills sync", CLI)
     assert available("reviews run-queue --max-priority 0", CLI)
-    assert not available("corpus rebuild --act cp", CLI)
+    assert available("gazette sync", CLI)
+    assert available("corpus rebuild --act cp", CLI)
+    assert not available("corpus does-not-exist", CLI)
     assert not available("reviews", CLI)  # a group, not a command
 
 
@@ -55,7 +57,7 @@ class FakeConn:
 def test_steps_run_in_order_and_failures_block_what_needs_them(tmp_path):
     schedule = Schedule(
         steps=[
-            Step(name="corpus", run="corpus rebuild"),
+            Step(name="corpus", run="corpus does-not-exist"),
             Step(name="index", run="version", needs=["corpus"]),
             Step(name="bills", run="bills sync"),
             Step(name="queue", run="reviews queue-bills", needs=["bills"]),
