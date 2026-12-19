@@ -114,6 +114,20 @@ create table chunk (
   foreign key (provision_id, valid_from) references provision_version
 );
 
+-- Workstream 1: Monitorul Oficial issues as listed, and the PDF stored for each (0004)
+create table gazette_issue (
+  id             int primary key,          -- issue id on monitorul.gov.md (not chronological)
+  number         text not null,            -- '72-74'
+  published_on   date not null,
+  access         text,                     -- access label shown by the search
+  parts          int[] not null,           -- parts with their own PDF; empty for single-file issues
+  contents       jsonb not null,           -- [{part, issuer, number, title, act_number, act_date}]
+  list_hash      text not null,            -- hash of the listing entry
+  document       text,                     -- 'part-1' | 'issue': which PDF was stored
+  source_sha256  text references source_document,
+  checked_at     timestamptz not null
+);
+
 -- Workstream 2
 create table bill (
   id                  uuid primary key,   -- Parliament portal id
@@ -413,7 +427,7 @@ One entry point, `coliziune`, with a group per workstream. The scheduler only ca
 
 | Command | Owner |
 |---|---|
-| `coliziune gazette sync [--since DATE]` | Workstream 1 |
+| `coliziune gazette sync [--since DATE] [--until DATE] [--limit N]` | Workstream 1 |
 | `coliziune corpus rebuild --act cp` | Workstream 1 |
 | `coliziune corpus index [--changed-only]` | Workstream 1 |
 | `coliziune bills sync` | Workstream 2 |

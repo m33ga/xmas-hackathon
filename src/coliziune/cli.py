@@ -257,3 +257,57 @@ def bills_sync(
     typer.echo(json.dumps(run.stats, ensure_ascii=False, indent=2))
     if stats.failed:
         raise typer.Exit(1)
+
+
+gazette_app = typer.Typer(help="Issues of the Monitorul Oficial.", no_args_is_help=True)
+app.add_typer(gazette_app, name="gazette")
+
+
+@gazette_app.command("sync")
+def gazette_sync(
+    since: Annotated[
+        str | None,
+        typer.Option(help="First publication date, YYYY-MM-DD (default: 2 weeks before the newest)"),
+    ] = None,
+    until: Annotated[
+        str | None, typer.Option(help="Last publication date, YYYY-MM-DD (default: today)")
+    ] = None,
+    limit: Annotated[int | None, typer.Option(help="Stop after this many listed issues")] = None,
+    delay: Annotated[float, typer.Option(help="Seconds between requests to monitorul.gov.md")] = 1.0,
+    refetch: Annotated[bool, typer.Option("--refetch", help="Download PDFs again even when stored")] = False,
+    raw_dir: Annotated[
+        Path | None, typer.Option(help="Raw store folder (default RAW_DIR or data/raw)")
+    ] = None,
+) -> None:
+    """Store Monitorul Oficial issues and their PDFs (Part I when split); logs a pipeline_run."""
+    import json
+    from datetime import date
+
+    from coliziune.db import record_run
+    from coliziune.sources.monitorul import MonitorulClient
+    from coliziune.sources.monitorul import sync as gazette
+    from coliziune.sources.raw import RawStore, raw_root
+
+    def parse_day(value: str, name: str) -> date:
+        try:
+            return date.fromisoformat(value)
+        except ValueError:
+            raise typer.BadParameter("expected YYYY-MM-DD", param_hint=name) from None
+
+    store = RawStore(raw_dir or raw_root())
+    with (
+        connect(autocommit=True) as conn,
+        record_run(conn, gazette.JOB) as run,
+        MonitorulClient(delay=delay) as client,
+    ):
+        first = parse_day(since, "--since") if since else gazette.default_since(conn)
+        last = parse_day(until, "--until") if until else date.today()
+        stats = gazette.sync_gazette(
+            conn, client, store, since=first, until=last, limit=limit, refetch=refetch
+        )
+        run.stats = stats.as_dict()
+        if stats.failed:
+            run.error = f"{len(stats.failed)} issue(s) failed"
+    typer.echo(json.dumps(run.stats, ensure_ascii=False, indent=2))
+    if stats.failed:
+        raise typer.Exit(1)
