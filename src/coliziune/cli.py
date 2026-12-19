@@ -2,11 +2,17 @@
 
 import logging
 import os
+import sys
+from pathlib import Path
+from typing import Annotated, cast, get_args
 
 import typer
 
 from coliziune import __version__
+from coliziune.contracts.review import Mode
 from coliziune.db import apply_migrations, connect
+
+MODES: tuple[str, ...] = get_args(Mode)
 
 app = typer.Typer(help="Coliziune: review of Moldovan draft laws.", no_args_is_help=True)
 db_app = typer.Typer(help="Database commands.", no_args_is_help=True)
@@ -17,6 +23,12 @@ app.add_typer(db_app, name="db")
 def main() -> None:
     level = os.environ.get("LOG_LEVEL", "INFO")
     logging.basicConfig(level=level, format="%(levelname)s %(name)s: %(message)s")
+    for noisy in ("httpx", "httpx2", "httpcore"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+    # Romanian text must print on Windows consoles that default to a legacy code page.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
 
 
 @app.command()
@@ -31,3 +43,62 @@ def db_migrate() -> None:
     with connect() as conn:
         applied = apply_migrations(conn)
     typer.echo(f"applied {len(applied)} migration(s)" + (": " + ", ".join(applied) if applied else ""))
+
+
+reviews_app = typer.Typer(help="Reviews of change sets.", no_args_is_help=True)
+app.add_typer(reviews_app, name="reviews")
+models_app = typer.Typer(help="Models and the model registry.", no_args_is_help=True)
+app.add_typer(models_app, name="models")
+
+
+@reviews_app.command("run")
+def reviews_run(
+    change_set: Annotated[Path, typer.Option(help="Change set JSON file (contract 4)", exists=True)],
+    model: Annotated[str, typer.Option(help="Model id from the model registry")],
+    mode: Annotated[str, typer.Option(help="bare, rag or harness")] = "bare",
+    out: Annotated[Path | None, typer.Option(help="Write the review result JSON here")] = None,
+) -> None:
+    """Review one change set file with one model and print the result (contract 7)."""
+    from coliziune.contracts import ChangeSet
+    from coliziune.harness import load_models, run_review
+    from coliziune.harness.review import NotReviewable
+
+    if mode not in MODES:
+        raise typer.BadParameter(f"mode must be one of {', '.join(MODES)}", param_hint="--mode")
+    registry = load_models()
+    parsed = ChangeSet.model_validate_json(change_set.read_text(encoding="utf-8"))
+    try:
+        entry = registry.get(model)
+    except KeyError:
+        raise typer.BadParameter(f"no model {model!r} in the registry", param_hint="--model") from None
+    try:
+        result = run_review(parsed, entry, cast(Mode, mode), hardware=registry.hardware)
+    except (NotImplementedError, NotReviewable) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(1) from None
+    payload = result.model_dump_json(indent=2)
+    if out is not None:
+        out.write_text(payload + "\n", encoding="utf-8")
+    typer.echo(payload)
+
+
+@models_app.command("list")
+def models_list() -> None:
+    """List the models in the registry."""
+    from coliziune.harness import load_models
+
+    for entry in load_models().models:
+        typer.echo(f"{entry.id}\t{entry.tool_calling}\t{entry.endpoint}\t{entry.model}")
+
+
+@models_app.command("fake")
+def models_fake(
+    port: Annotated[int, typer.Option(help="Port to listen on")] = 1235,
+    script: Annotated[Path | None, typer.Option(help="JSON answer to return for every request")] = None,
+) -> None:
+    """Serve a scripted OpenAI-compatible model for tests and demos without a GPU."""
+    from coliziune.harness.fake_model import serve
+
+    server = serve(port=port, script=script)
+    typer.echo(f"fake model on http://127.0.0.1:{port}/v1")
+    server.serve_forever()

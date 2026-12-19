@@ -13,6 +13,17 @@ uv run pytest                  # unit tests
 uv run pytest -m integration   # tests that need Postgres
 ```
 
+To run a review without a GPU, start the scripted model and review a change set with it:
+
+```
+uv run coliziune models fake            # OpenAI-compatible server on port 1235
+uv run coliziune reviews run --change-set tests/harness/change_set.json --model fake-native
+```
+
+With LM Studio running, use a model id from `config/models.yaml` instead.
+
+Tests are packages: shared test data goes in a module such as `tests/<area>/examples.py`, never imported from `conftest.py`.
+
 The code layout and import rules are in [.ai-factory/ARCHITECTURE.md](.ai-factory/ARCHITECTURE.md). New tables go in a new numbered file in `db/migrations/`; never edit a migration that is already on `main`.
 
 ## Workflow

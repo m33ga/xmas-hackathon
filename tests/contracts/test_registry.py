@@ -1,10 +1,10 @@
 from pathlib import Path
 
 import pytest
-from conftest import REGISTRY_YAML
 from pydantic import ValidationError
 
 from coliziune.contracts import load_registry
+from tests.contracts.examples import REGISTRY_YAML
 
 
 def write(tmp_path: Path, text: str) -> Path:

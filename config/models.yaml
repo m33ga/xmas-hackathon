@@ -8,4 +8,17 @@ models:
     context: 32768
     temperature: 0.1
     notes: Q4_K_M, LM Studio
+  # Scripted local models for tests and demos without a GPU: run `coliziune models fake`.
+  - id: fake-native
+    endpoint: http://127.0.0.1:1235/v1
+    model: coliziune-fake
+    tool_calling: native
+    context: 32768
+    temperature: 0.1
+  - id: fake-structured
+    endpoint: http://127.0.0.1:1235/v1
+    model: coliziune-fake
+    tool_calling: structured
+    context: 32768
+    temperature: 0.1
 hardware: "fill in: CPU, GPU, VRAM, RAM"
