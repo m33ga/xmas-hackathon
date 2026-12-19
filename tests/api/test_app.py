@@ -195,6 +195,29 @@ def test_cors_lets_the_static_site_read(client):
     assert response.headers["access-control-allow-origin"] == "https://example.org"
 
 
+def test_cors_preflight_allows_the_token_and_the_ngrok_warning_header(client):
+    response = client.options(
+        "/api/v1/reviews",
+        headers={
+            "Origin": "https://example.org",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "authorization,content-type,ngrok-skip-browser-warning",
+        },
+    )
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "https://example.org"
+    allowed = response.headers["access-control-allow-headers"].lower()
+    assert all(h in allowed for h in ("authorization", "content-type", "ngrok-skip-browser-warning"))
+
+
+def test_cors_preflight_refuses_other_origins(client):
+    response = client.options(
+        "/api/v1/bills",
+        headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "GET"},
+    )
+    assert response.status_code == 400
+
+
 # ---- member writes --------------------------------------------------------------------------------------
 
 

@@ -452,3 +452,38 @@ def ops_export(
     with connect(autocommit=True) as conn, record_run(conn, "export") as run:
         run.stats = export(conn, out)
     typer.echo(", ".join(f"{key} {value}" for key, value in run.stats.items()))
+
+
+@ops_app.command("tunnel")
+def ops_tunnel(
+    port: Annotated[int, typer.Option(help="Local port of `coliziune api serve`")] = 8000,
+    domain: Annotated[
+        str | None, typer.Option(help="Static ngrok domain, e.g. name.ngrok-free.app (default: NGROK_DOMAIN)")
+    ] = None,
+) -> None:
+    """Expose the API through ngrok for the demo, check /health through it, and stay up until Ctrl+C."""
+    from dotenv import load_dotenv
+
+    from coliziune.ops.tunnel import TunnelError, check_health, start
+
+    load_dotenv()
+    try:
+        tunnel = start(port, domain or os.environ.get("NGROK_DOMAIN") or None)
+    except TunnelError as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(1) from None
+    try:
+        typer.echo(f"public URL: {tunnel.url}")
+        typer.echo(
+            f"API base:   {tunnel.url}/api/v1 (browsers must send the ngrok-skip-browser-warning header)"
+        )
+        status, body = check_health(tunnel.url or "", attempts=5)
+        typer.echo(f"health through the tunnel: {status or 'no answer'} {body}")
+        typer.echo("tunnel up; press Ctrl+C to stop")
+        code = tunnel.wait()
+        typer.echo(f"error: ngrok exited with code {code}:\n{tunnel.last_lines()}", err=True)
+        raise typer.Exit(1)
+    except KeyboardInterrupt:
+        typer.echo("stopping ngrok")
+    finally:
+        tunnel.stop()
