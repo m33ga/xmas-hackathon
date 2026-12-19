@@ -8,7 +8,15 @@ from typing import Any
 
 import pytest
 
-from coliziune.bills.sync import Known, content_hash, needs_details, sync_bills
+from coliziune.bills.change_sets import latest_change_set
+from coliziune.bills.sync import (
+    Known,
+    base_date,
+    content_hash,
+    needs_details,
+    rebuild_change_sets,
+    sync_bills,
+)
 from coliziune.db import apply_migrations, connect, record_run
 from coliziune.sources.parlament import Download, PortalError
 from coliziune.sources.raw import RawStore
@@ -111,6 +119,7 @@ def portal(conn: Any) -> Iterator[FakePortal]:
     portal = FakePortal()
     yield portal
     ids = [portal.bill_a, portal.bill_b]
+    conn.execute("delete from change_set where bill_id = any(%s::uuid[])", (ids,))
     conn.execute("delete from bill_document where bill_id = any(%s::uuid[])", (ids,))
     conn.execute("delete from bill where id = any(%s::uuid[])", (ids,))
 
@@ -212,3 +221,113 @@ def test_pipeline_run_is_recorded(conn: Any) -> None:
     error = conn.execute("select error from pipeline_run where id = %s", (failing.id,)).fetchone()[0]
     assert error == "RuntimeError: portal down"
     conn.execute("delete from pipeline_run where job = 'test-job'")
+
+
+def test_base_date_is_the_day_in_chisinau() -> None:
+    assert base_date(datetime(2026, 12, 18, 22, 30, tzinfo=UTC)).isoformat() == "2026-12-19"
+
+
+CP_SAMPLE = {
+    "md/cp/art-190": (None, 190, "Articolul 190. Escrocheria"),
+    "md/cp/art-284": (None, 284, "Articolul 284. Crearea sau conducerea unei organizații criminale"),
+    "md/cp/art-284/alin-2": ("md/cp/art-284", 2, "(2) Aceleași acțiuni ..."),
+    "md/cp/art-284/alin-3": (
+        "md/cp/art-284",
+        3,
+        "(3) Aderarea și participarea la o organizație criminală ...",
+    ),
+}
+
+
+def _load_cp_versions(conn: Any) -> None:
+    for pid, (_, _, text) in CP_SAMPLE.items():
+        conn.execute(
+            "insert into provision_version (provision_id, valid_from, text, content_hash)"
+            " values (%s, '2009-04-14', %s, %s)",
+            (pid, text, content_hash(text)),
+        )
+
+
+@pytest.fixture
+def cp_sample(conn: Any) -> Iterator[None]:
+    """A few Criminal Code provisions in force since 2009, enough for bill 363."""
+    if conn.execute("select exists (select 1 from provision where act_id = 'cp')").fetchone()[0]:
+        pytest.skip("this database already holds a Criminal Code")
+    conn.execute(
+        "insert into act (id, kind, title) values ('cp', 'code', 'Codul penal') on conflict do nothing"
+    )
+    for pid, (parent, ordinal, _) in CP_SAMPLE.items():
+        conn.execute(
+            "insert into provision (id, act_id, parent_id, ordinal) values (%s, 'cp', %s, %s)",
+            (pid, parent, ordinal),
+        )
+    _load_cp_versions(conn)
+    yield
+    conn.execute("delete from provision_version where provision_id = any(%s)", (list(CP_SAMPLE),))
+    conn.execute("delete from provision where act_id = 'cp' and parent_id is not null")
+    conn.execute("delete from provision where act_id = 'cp'")
+    conn.execute("delete from act where id = 'cp'")
+
+
+@pytest.mark.integration
+def test_sync_builds_change_sets(conn: Any, portal: FakePortal, tmp_path: Path) -> None:
+    stats = sync_bills(conn, portal, RawStore(tmp_path), now=NOW)
+
+    assert (stats.change_sets_saved, stats.change_sets_reviewable) == (1, 0)
+    change_set = latest_change_set(conn, "bill-363-2026")
+    assert change_set is not None
+    assert (change_set.revision, change_set.status, change_set.base_date.isoformat()) == (
+        1,
+        "not_reviewable",
+        "2026-12-19",
+    )
+    assert str(change_set.origin.bill_id) == portal.bill_a
+    assert {u.reason for u in change_set.unparsed} == {"act not consolidated: cp"}
+    assert (
+        conn.execute("select count(*) from change_set where bill_id = %s", (portal.bill_b,)).fetchone()[0]
+        == 0
+    )
+
+
+@pytest.mark.integration
+def test_rebuild_after_the_corpus_grows(
+    conn: Any, portal: FakePortal, tmp_path: Path, cp_sample: None
+) -> None:
+    conn.execute("delete from provision_version where provision_id like 'md/cp/%%'")  # corpus not there yet
+    sync_bills(conn, portal, RawStore(tmp_path), now=NOW)
+    assert latest_change_set(conn, "bill-363-2026").status == "not_reviewable"
+
+    _load_cp_versions(conn)
+    rebuilt = rebuild_change_sets(conn, now=NOW + DAY)
+
+    assert (rebuilt.change_sets_saved, rebuilt.change_sets_reviewable, rebuilt.failed) == (1, 1, [])
+    change_set = latest_change_set(conn, "bill-363-2026")
+    assert (change_set.revision, change_set.status, change_set.base_date.isoformat()) == (
+        2,
+        "reviewable",
+        "2026-12-20",
+    )
+    assert [op.target for op in change_set.ops] == [
+        "md/cp/art-190-1",
+        "md/cp/art-284/alin-2-1",
+        "md/cp/art-284/alin-3",
+        "md/cp/art-284/alin-4",
+    ]
+    again = rebuild_change_sets(conn, now=NOW + 2 * DAY)
+    assert (again.change_sets_saved, again.change_sets_unchanged) == (0, 1)
+
+
+@pytest.mark.integration
+def test_bill_without_amendments_gets_no_change_set(conn: Any, portal: FakePortal, tmp_path: Path) -> None:
+    sync_bills(conn, portal, RawStore(tmp_path), now=NOW)
+    conn.execute("delete from change_set where bill_id = %s", (portal.bill_a,))
+    conn.execute(
+        "update bill_document set text = %s where id = %s",
+        (
+            "HOTĂRÂRE privind numirea în funcție a unui membru al Comisiei Electorale Centrale",
+            portal.doc_text,
+        ),
+    )
+    stats = rebuild_change_sets(conn, now=NOW)
+    assert (stats.not_amending, stats.change_sets_saved) == (1, 0)
+    assert latest_change_set(conn, "bill-363-2026") is None

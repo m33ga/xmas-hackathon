@@ -122,24 +122,36 @@ def bills_sync(
     raw_dir: Annotated[
         Path | None, typer.Option(help="Raw store folder (default RAW_DIR or data/raw)")
     ] = None,
+    rebuild_change_sets: Annotated[
+        bool,
+        typer.Option("--rebuild-change-sets", help="Also rebuild the change set of every bill with text"),
+    ] = False,
 ) -> None:
-    """Store every bill on the portal with its documents and text; logs a pipeline_run."""
+    """Store every bill on the portal with its documents, text and change set; logs a pipeline_run."""
     import json
     from datetime import timedelta
 
-    from coliziune.bills.sync import JOB, sync_bills
+    from coliziune.bills import sync
     from coliziune.db import record_run
     from coliziune.sources.parlament import PortalClient
     from coliziune.sources.raw import RawStore, raw_root
 
     store = RawStore(raw_dir or raw_root())
-    with connect(autocommit=True) as conn, record_run(conn, JOB) as run, PortalClient(delay=delay) as portal:
-        stats = sync_bills(
+    with (
+        connect(autocommit=True) as conn,
+        record_run(conn, sync.JOB) as run,
+        PortalClient(delay=delay) as portal,
+    ):
+        stats = sync.sync_bills(
             conn, portal, store, recheck=timedelta(hours=recheck_hours), full=full, limit=limit
         )
         run.stats = stats.as_dict()
+        if rebuild_change_sets:
+            rebuilt = sync.rebuild_change_sets(conn)
+            run.stats["rebuild"] = rebuilt.as_dict()
+            stats.failed.extend(rebuilt.failed)
         if stats.failed:
             run.error = f"{len(stats.failed)} bill(s) failed"
-    typer.echo(json.dumps(stats.as_dict(), ensure_ascii=False, indent=2))
+    typer.echo(json.dumps(run.stats, ensure_ascii=False, indent=2))
     if stats.failed:
         raise typer.Exit(1)

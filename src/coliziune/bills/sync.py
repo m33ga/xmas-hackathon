@@ -1,10 +1,15 @@
-"""`coliziune bills sync`: every bill on the Parliament portal, with its documents and its text.
+"""`coliziune bills sync`: every bill on the Parliament portal, with its documents, text and change set.
 
 For each bill in the portal list, the details are fetched when the bill is new, when its list entry changed,
 or when it is still in progress and was last checked longer ago than `recheck`. A bill whose details did not
 change is left as it is. The best text document of each bill is downloaded once, kept in the raw store and
 its text extracted. Each bill is written in its own transaction, so one failure does not undo the others.
 Running the sync twice in a row changes nothing.
+
+When a bill is new or changed and its text is known, its change set (contract 4) is built against the
+corpus on the day of the run (in Chișinău) and stored as a new revision when anything in it differs.
+A bill whose text holds no amending instruction at all (a decision, an appointment) gets no change set.
+`rebuild_change_sets` does the same for every bill with text, for when the corpus has moved on.
 """
 
 import hashlib
@@ -12,14 +17,24 @@ import json
 import logging
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol
+from uuid import UUID
 
 import psycopg
 
+from coliziune.bills.change_sets import (
+    BillText,
+    PostgresCorpus,
+    build_change_set,
+    latest_change_set,
+    save_change_set,
+)
 from coliziune.bills.documents import best_text_document, document_kind
 from coliziune.bills.extract import NoText, document_text
+from coliziune.contracts import bill_change_set_id
 from coliziune.sources.parlament import Download, PortalError, portal_date
+from coliziune.sources.parlament.client import CHISINAU
 from coliziune.sources.raw import RawStore
 
 log = logging.getLogger(__name__)
@@ -46,6 +61,10 @@ class SyncStats:
     documents_added: int = 0
     texts_extracted: int = 0
     texts_missing: list[str] = field(default_factory=list)
+    change_sets_saved: int = 0
+    change_sets_reviewable: int = 0
+    change_sets_unchanged: int = 0
+    not_amending: int = 0
     failed: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
@@ -146,6 +165,58 @@ def _sync_bill(
         stats.texts_missing.append(f"{bill_id}: no text document")
         return
     _fetch_text(conn, portal, store, bill_id, best, now, stats)
+    _update_change_set(conn, bill_id, str(best["Id"]), base_date(now), stats)
+
+
+def base_date(now: datetime) -> date:
+    """The date the change sets of a run apply to: the day of the run in Chișinău."""
+    return now.astimezone(CHISINAU).date()
+
+
+def rebuild_change_sets(conn: psycopg.Connection, *, now: datetime | None = None) -> SyncStats:
+    """Build the change set of every bill with text again; store a revision only where it differs."""
+    on = base_date(now or datetime.now(UTC))
+    stats = SyncStats()
+    rows = conn.execute("select id, details from bill order by registered_on, registration_number").fetchall()
+    for bill_id, details in rows:
+        best = best_text_document((details or {}).get("Documents") or [])
+        if best is None:
+            continue
+        try:
+            with conn.transaction():
+                _update_change_set(conn, str(bill_id), str(best["Id"]), on, stats)
+        except (psycopg.Error, ValueError) as error:
+            log.warning("change set of bill %s failed: %s", bill_id, error)
+            stats.failed.append(f"{bill_id}: {type(error).__name__}: {error}")
+    return stats
+
+
+def _update_change_set(
+    conn: psycopg.Connection, bill_id: str, document_id: str, on: date, stats: SyncStats
+) -> None:
+    row = conn.execute(
+        "select b.registration_number, b.registered_on, b.title, d.text from bill b"
+        " join bill_document d on d.bill_id = b.id where b.id = %s and d.id = %s",
+        (bill_id, document_id),
+    ).fetchone()
+    if row is None or row[3] is None:
+        return  # no text yet
+    number, registered_on, title, text = row
+    if number is None or registered_on is None:
+        log.warning("bill %s has no registration number or date; no change set", bill_id)
+        return
+    bill = BillText(UUID(bill_id), number, registered_on, title, None, text)
+    previous = latest_change_set(conn, bill_change_set_id(number, registered_on.year))
+    change_set = build_change_set(bill, PostgresCorpus(conn), on, previous)
+    if change_set is None:
+        stats.change_sets_unchanged += 1
+        return
+    if previous is None and not change_set.ops and not change_set.unparsed:
+        stats.not_amending += 1
+        return
+    save_change_set(conn, change_set)
+    stats.change_sets_saved += 1
+    stats.change_sets_reviewable += change_set.status == "reviewable"
 
 
 def _upsert_bill(
