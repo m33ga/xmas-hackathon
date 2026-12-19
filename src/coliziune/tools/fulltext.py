@@ -1,0 +1,79 @@
+"""Full-text matching for the in-memory store, a stand-in for Postgres full-text search.
+
+Postgres searches with `ro_unaccent` (Romanian stemming plus `unaccent`) over `ro_fold` text, as defined
+in `db/migrations/0001_init.sql`. Here words are folded the same way (â written as î, then diacritics
+removed, so "pînă" and "până" match), and a crude stem stands in for the Romanian stemmer: two words
+match when their first `STEM_LENGTH` letters agree.
+"""
+
+import re
+import unicodedata
+from dataclasses import dataclass
+
+WORD_RE = re.compile(r"\w+")
+STEM_LENGTH = 6
+MIN_WORD_LENGTH = 3
+STOP_WORDS = frozenset(
+    {"ale", "alin", "art", "care", "cea", "cei", "cel", "cele", "din", "este", "fie", "lit"}
+    | {"lor", "lui", "pct", "pentru", "prin", "sau", "sint", "sunt", "unei", "unor", "unui"}
+)
+"""Common words left out of queries, in folded form."""
+
+
+def fold(word: str) -> str:
+    """Lower case, â written as î (like `ro_fold`), then diacritics removed (like `unaccent`)."""
+    lowered = word.lower().replace("â", "î")
+    decomposed = unicodedata.normalize("NFKD", lowered)
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
+def stem(word: str) -> str:
+    """The first `STEM_LENGTH` letters of the folded word."""
+    return fold(word)[:STEM_LENGTH]
+
+
+def query_stems(query: str) -> set[str]:
+    """The stems a query searches for: words of at least `MIN_WORD_LENGTH` letters that are not stop words."""
+    words = (fold(word) for word in WORD_RE.findall(query))
+    return {word[:STEM_LENGTH] for word in words if len(word) >= MIN_WORD_LENGTH and word not in STOP_WORDS}
+
+
+@dataclass(frozen=True, slots=True)
+class Match:
+    """How well one text matches a query."""
+
+    words: int
+    """Distinct query words found in the heading or the text."""
+    occurrences: int
+    """Times query words occur in the heading and the text."""
+    start: int
+    """Where the first query word starts in the text; -1 when only the heading matched."""
+    end: int
+
+    @property
+    def score(self) -> float:
+        """Distinct words found first, then how often they occur: 2 words always beat 1."""
+        return self.words + self.occurrences / (self.occurrences + 1)
+
+
+def find(stems: set[str], heading: str | None, text: str) -> Match | None:
+    """How `heading` and `text` match the query stems, or None when no query word occurs."""
+    found: set[str] = set()
+    occurrences = 0
+    first: tuple[int, int] = (-1, -1)
+    for word in WORD_RE.finditer(text):
+        word_stem = stem(word.group())
+        if word_stem not in stems:
+            continue
+        found.add(word_stem)
+        occurrences += 1
+        if first[0] < 0:
+            first = word.span()
+    for word in WORD_RE.findall(heading or ""):
+        word_stem = stem(word)
+        if word_stem in stems:
+            found.add(word_stem)
+            occurrences += 1
+    if not found:
+        return None
+    return Match(words=len(found), occurrences=occurrences, start=first[0], end=first[1])

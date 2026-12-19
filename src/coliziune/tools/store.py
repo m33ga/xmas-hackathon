@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Protocol
 
 from coliziune.contracts import ProvisionId, ProvisionVersion
+from coliziune.tools import fulltext
 
 FIXTURE_CORPUS = Path("tests/fixtures/corpus/cp-sample.sql")
 """The WS1 corpus fixture, relative to the repository root."""
@@ -58,6 +59,17 @@ class Reference:
     citation: str
 
 
+@dataclass(frozen=True, slots=True)
+class TextMatch:
+    """One full-text search result: a provision version and how well it matches."""
+
+    version: ProvisionVersion
+    score: float
+    start: int
+    """Where the first matched word starts in the text; -1 when only the heading matched."""
+    end: int
+
+
 class Store(Protocol):
     """What the tools read from the corpus."""
 
@@ -78,6 +90,14 @@ class Store(Protocol):
 
         For `md/cp/art-60/alin-1` that is a citation of art. 60 alin. (1), of art. 60 as a whole, and of
         art. 60 alin. (1) lit. c): a change to alin. (1) may affect each of them.
+        """
+        ...
+
+    def search_text(self, query: str, as_of: date, act: str | None, limit: int) -> list[TextMatch]:
+        """Full-text search over the versions in force on `as_of`, best first, at most `limit`.
+
+        The heading of a provision (or of its article) counts as part of its text. Ignores diacritics and
+        the old spelling: "pînă" and "până" match.
         """
         ...
 
@@ -119,6 +139,26 @@ class MemoryStore:
         around = set(enclosing_ids(provision_id))
         prefix = provision_id + "/"
         return [r for r in self.references if r.to_provision in around or r.to_provision.startswith(prefix)]
+
+    def search_text(self, query: str, as_of: date, act: str | None, limit: int) -> list[TextMatch]:
+        """Full-text search with the approximate matching of `fulltext`, best first, then in law order."""
+        stems = fulltext.query_stems(query)
+        if not stems:
+            return []
+        ranked: list[tuple[float, tuple[str, tuple[int, ...]], TextMatch]] = []
+        for provision in self.provisions.values():
+            if act is not None and provision.act_id != act:
+                continue
+            version = self.version_at(provision.id, as_of)
+            if version is None or not version.text:
+                continue
+            match = fulltext.find(stems, inherited_heading(self, provision), version.text)
+            if match is None:
+                continue
+            found = TextMatch(version=version, score=match.score, start=match.start, end=match.end)
+            ranked.append((-match.score, document_order(self, provision.id), found))
+        ranked.sort(key=lambda item: item[:2])
+        return [found for _, _, found in ranked[:limit]]
 
 
 def inherited_heading(store: Store, provision: Provision) -> str | None:
