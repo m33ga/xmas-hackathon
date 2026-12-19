@@ -40,7 +40,7 @@
         "id": "md/cp/art-326/alin-4",
         "as_of": "2026-12-19"
       },
-      "error": "Error executing tool who_cites: no provision md/cp/art-326/alin-4 in the corpus"
+      "result": []
     },
     {
       "tool": "search_text",

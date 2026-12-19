@@ -78,6 +78,16 @@ def test_missing_provision():
         who_cites(fixture_store(), "md/cp/art-999", as_of=TODAY)
 
 
+def test_new_unit_gets_the_citations_of_the_article_it_goes_into():
+    # an insert op targets an alineat the corpus does not have yet
+    assert cited_by("md/cp/art-60/alin-9", as_of=TODAY) == [("md/cp/art-95/alin-4", "art.60 și 97")]
+
+
+def test_new_article_with_nothing_around_it_is_not_found():
+    with pytest.raises(ProvisionNotFound, match="no provision md/cp/art-999/alin-1 in the corpus"):
+        who_cites(fixture_store(), "md/cp/art-999/alin-1", as_of=TODAY)
+
+
 def test_limit_must_be_positive():
     with pytest.raises(ValueError):
         who_cites(fixture_store(), "md/cp/art-60", as_of=TODAY, limit=0)

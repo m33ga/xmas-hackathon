@@ -4,7 +4,7 @@ from datetime import date
 
 from coliziune.contracts import CitingHit, ProvisionId
 from coliziune.tools.errors import ProvisionNotFound
-from coliziune.tools.store import Store, document_order
+from coliziune.tools.store import Store, document_order, enclosing_ids
 from coliziune.tools.text import SNIPPET_RADIUS, window
 
 DEFAULT_LIMIT = 20
@@ -14,12 +14,16 @@ def who_cites(
     store: Store, provision_id: str, as_of: date | None = None, limit: int = DEFAULT_LIMIT
 ) -> list[CitingHit]:
     """Provisions in force on `as_of` (default: today) that cite the provision, a unit around it or a
-    unit inside it, in the order of the law, at most `limit` of them."""
+    unit inside it, in the order of the law, at most `limit` of them.
+
+    The provision itself may be new, like the target of an insert: then the citations of the units
+    around it still count. Only an id with nothing around it in the corpus is not found.
+    """
     if limit < 1:
         raise ValueError(f"limit must be at least 1, got {limit}")
     canonical = str(ProvisionId.parse(provision_id))
     day = as_of or date.today()
-    if store.provision(canonical) is None:
+    if all(store.provision(pid) is None for pid in enclosing_ids(canonical)):
         raise ProvisionNotFound(f"no provision {canonical} in the corpus")
 
     hits: dict[tuple[str, str], CitingHit] = {}
