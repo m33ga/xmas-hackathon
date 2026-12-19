@@ -302,6 +302,9 @@ def gazette_sync(
     limit: Annotated[int | None, typer.Option(help="Stop after this many listed issues")] = None,
     delay: Annotated[float, typer.Option(help="Seconds between requests to monitorul.gov.md")] = 1.0,
     refetch: Annotated[bool, typer.Option("--refetch", help="Download PDFs again even when stored")] = False,
+    laws_only: Annotated[
+        bool, typer.Option("--laws-only", help="Download only issues that hold a law in Part I")
+    ] = False,
     raw_dir: Annotated[
         Path | None, typer.Option(help="Raw store folder (default RAW_DIR or data/raw)")
     ] = None,
@@ -330,7 +333,7 @@ def gazette_sync(
         first = parse_day(since, "--since") if since else gazette.default_since(conn)
         last = parse_day(until, "--until") if until else date.today()
         stats = gazette.sync_gazette(
-            conn, client, store, since=first, until=last, limit=limit, refetch=refetch
+            conn, client, store, since=first, until=last, limit=limit, refetch=refetch, laws_only=laws_only
         )
         run.stats = stats.as_dict()
         from coliziune.sources.monitorul.bill_links import link_bills
@@ -529,8 +532,11 @@ def corpus_rebuild(
     raw_dir: Annotated[
         Path | None, typer.Option(help="Raw store folder (default RAW_DIR or data/raw)")
     ] = None,
+    base_only: Annotated[
+        bool, typer.Option("--base-only", help="Only the base text, without replaying amending laws")
+    ] = False,
 ) -> None:
-    """Rebuild an act from its stored republication: provisions and references; logs a pipeline_run."""
+    """Rebuild an act: its republication, then every amending law since; logs a pipeline_run."""
     import json
 
     from coliziune.corpus import rebuild as corpus
@@ -540,7 +546,7 @@ def corpus_rebuild(
     store = RawStore(raw_dir or raw_root())
     with connect(autocommit=True) as conn, record_run(conn, corpus.JOB) as run:
         try:
-            stats = corpus.rebuild(conn, store, act)
+            stats = corpus.rebuild(conn, store, act, base_only=base_only)
         except (corpus.MissingSource, ValueError) as error:
             run.error = str(error)
             typer.echo(f"error: {error}", err=True)
@@ -616,3 +622,26 @@ def corpus_index(
             raise typer.Exit(1) from None
         run.stats = stats.as_dict()
     typer.echo(json.dumps(run.stats, ensure_ascii=False, indent=2))
+
+
+@corpus_app.command("verify")
+def corpus_verify(
+    snapshots: Annotated[
+        Path,
+        typer.Option(help="Clone of lexifina/moldova-law holding the archived register texts", exists=True),
+    ] = Path("data/snapshots/moldova-law"),
+    act: Annotated[str, typer.Option(help="Act code")] = "cp",
+    out: Annotated[Path, typer.Option(help="Write the report here")] = Path("docs/corpus-match-rate.md"),
+) -> None:
+    """Compare the corpus with independent consolidated snapshots and write the match rate."""
+    from coliziune.corpus.verify import report, verify
+
+    with connect() as conn:
+        title = conn.execute("select title from act where id = %s", (act,)).fetchone()
+        results = verify(conn, act, snapshots)
+    out.write_text(report(results, title[0] if title else act), encoding="utf-8")
+    for r in results:
+        typer.echo(
+            f"{r.in_force.isoformat()}  {r.identical}/{r.compared}  {r.rate:.1%}  missing {len(r.missing)}"
+        )
+    typer.echo(f"wrote {out}")

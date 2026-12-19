@@ -77,7 +77,7 @@ def test_criminal_code_rebuilt_from_the_2009_republication(conn) -> None:
         pytest.skip(
             "issue 1510 not fetched: run `coliziune gazette sync --since 2009-04-14 --until 2009-04-14`"
         )
-    stats = rebuild(conn, RawStore(raw_root()), "cp")
+    stats = rebuild(conn, RawStore(raw_root()), "cp", base_only=True)
     assert stats.problems == []
     assert stats.articles > 400 and stats.provisions > 2000 and stats.references > 300
     texts = dict(conn.execute("select provision_id, text from provision_version").fetchall())

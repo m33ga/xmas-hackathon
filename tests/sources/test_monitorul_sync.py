@@ -129,3 +129,38 @@ def test_limit_stops_the_listing(conn, tmp_path: Path) -> None:
         limit=1,
     )
     assert stats.listed == 1
+
+
+class FlakyGazette(FakeGazette):
+    """The search fails for one month (a network error), works for the others."""
+
+    def iter_issues(self, start: date, end: date) -> Iterator[ListedIssue]:
+        if (start.year, start.month) == (2025, 4):
+            raise GazetteError("GET /ro/search: ConnectError after 4 attempts")
+        yield from super().iter_issues(start, end)
+
+
+@pytest.mark.integration
+def test_a_failed_month_is_reported_and_the_others_still_run(conn, tmp_path: Path) -> None:
+    stats = sync_gazette(
+        conn, FlakyGazette(), RawStore(tmp_path), since=date(2009, 4, 1), until=date(2025, 4, 30), now=NOW
+    )
+    assert stats.failed == ["listing 2025-04-01..2025-04-30: GET /ro/search: ConnectError after 4 attempts"]
+    assert stats.pdfs_stored == 1  # issue 1510 of 2009 still came in
+
+
+def test_has_law_looks_at_part_one_laws_only() -> None:
+    from coliziune.sources.monitorul.pages import ContentsEntry
+    from coliziune.sources.monitorul.sync import has_law
+
+    def issue(*entries: ContentsEntry) -> ListedIssue:
+        return ListedIssue(
+            id=1, number="1-2", published_on=date(2015, 1, 9), access="free", parts=(1,), contents=entries
+        )
+
+    law = ContentsEntry(1, "Parlamentul", 4, "Lege pentru modificarea Codului penal", "12", None)
+    decision = ContentsEntry(1, "Guvernul", 5, "Hotărîre cu privire la ...", "7", None)
+    notice = ContentsEntry(4, None, 6, "Lege ... (anunț)", None, None)
+    assert has_law(issue(law, decision))
+    assert not has_law(issue(decision, notice))
+    assert not has_law(issue())

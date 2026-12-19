@@ -40,10 +40,13 @@ class LinkReport:
     unresolved: list[str] = field(default_factory=list)
 
 
-def link(provisions: Iterable[Provision], act: str) -> LinkReport:
-    """Every citation in the provisions' own text, resolved within `act`."""
+def link(provisions: Iterable[Provision], act: str, known: set[str] | None = None) -> LinkReport:
+    """Every citation in the provisions' own text, resolved within `act`.
+
+    Targets are looked up among `known` (by default the provisions given).
+    """
     items = list(provisions)
-    known = {p.id for p in items}
+    known = known if known is not None else {p.id for p in items}
     report = LinkReport()
     for provision in items:
         scope = ProvisionId.parse(provision.id)

@@ -5,15 +5,18 @@ issue must already be in the raw store (`coliziune gazette sync`). The rebuild r
 takes the act out of the issue, removes page furniture, parses the provisions, links the references within
 the act and replaces everything stored for the act.
 
-Replaying the amending laws published after the base text is the next stage (consolidation).
+Then the laws published after the base text that amend the act are read from the stored issues (once,
+into `gazette_act`) and replayed (`coliziune.corpus.consolidate`): the act as in force on any date.
 """
 
 from dataclasses import asdict, dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import psycopg
 
+from coliziune.corpus.consolidate import laws_after, replay_laws, store_replay
+from coliziune.corpus.laws import extract_laws
 from coliziune.corpus.links import link
 from coliziune.corpus.parse import parse_code
 from coliziune.corpus.segment import act_lines, clean
@@ -73,12 +76,15 @@ class RebuildStats:
     external_references: int = 0
     unresolved_references: list[str] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
+    laws_read: dict[str, Any] = field(default_factory=dict)
+    consolidation: dict[str, Any] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
-def rebuild(conn: psycopg.Connection, store: RawStore, act: str) -> RebuildStats:
+def rebuild(conn: psycopg.Connection, store: RawStore, act: str, *, base_only: bool = False) -> RebuildStats:
+    """Store the act's base text, then (unless `base_only`) replay the laws that amended it since."""
     try:
         base = BASE_TEXTS[act]
     except KeyError:
@@ -111,7 +117,7 @@ def rebuild(conn: psycopg.Connection, store: RawStore, act: str) -> RebuildStats
         source_sha256=sha256,
     )
     replace_act(conn, record, parsed.provisions, links.references, base.valid_from)
-    return RebuildStats(
+    stats = RebuildStats(
         act=act,
         issue=base.issue_id,
         pages=extracted.pages,
@@ -123,3 +129,10 @@ def rebuild(conn: psycopg.Connection, store: RawStore, act: str) -> RebuildStats
         unresolved_references=links.unresolved,
         problems=parsed.problems,
     )
+    if not base_only:
+        read = extract_laws(conn, store, base.published_on + timedelta(days=1), date.today())
+        laws = laws_after(conn, act, base.published_on)
+        replay = replay_laws(act, parsed.provisions, laws)
+        stats.laws_read = read.as_dict()
+        stats.consolidation = store_replay(conn, act, laws, replay).as_dict()
+    return stats

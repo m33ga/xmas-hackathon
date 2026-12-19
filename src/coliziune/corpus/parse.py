@@ -131,7 +131,10 @@ class _Parser:
             match = pattern.match(text)
             if match is None:
                 continue
-            index = max(i for i, u in enumerate(self.stack) if u.kind in _PARENTS[kind])
+            parents = [i for i, u in enumerate(self.stack) if u.kind in _PARENTS[kind]]
+            if not parents:  # e.g. an alineat marker inside the text of a letter: a continuation
+                continue
+            index = parents[-1]
             parent = self.stack[index]
             siblings = [c for c in parent.children if c.kind == kind]
             if not follows(kind, siblings[-1].value if siblings else None, match.group(1)):
