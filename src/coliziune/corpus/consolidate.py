@@ -72,7 +72,8 @@ def laws_after(conn: psycopg.Connection, act: str, after: date) -> list[Law]:
     """Laws read from the gazette, published after `after`, that amend `act`; in replay order."""
     rows = conn.execute(
         "select a.act_id, a.title, a.adopted_on, a.text, g.published_on, g.number, a.entry, g.source_sha256"
-        " from gazette_act a join gazette_issue g on g.id = a.issue_id where g.published_on > %s"
+        " from gazette_act a join gazette_issue g on g.id = a.issue_id where g.published_on > %s and"
+        " a.text <> ''"
         " order by g.published_on, g.id, a.entry",
         (after,),
     ).fetchall()

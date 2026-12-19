@@ -35,6 +35,14 @@ TITLE_RE = re.compile(rf"^(\d+)\s+[{_LETTERS}](?:\s*[{_LETTERS}])+$")
 """An act's title line in the column-aware text: `77 L E G E`, `195 CODUL PENAL`."""
 _SPACED_WORD_RE = re.compile(rf"^\s*(?:[{_LETTERS}]\s+){{2,}}[{_LETTERS}]\s*$")
 MAX_PAGES = 16
+_FOLD = str.maketrans({"ş": "ș", "ţ": "ț", "â": "î"})
+_CODE_RES = {
+    "cp": re.compile(r"cod(?:ul|ului)penal"),
+    "cpp": re.compile(r"cod(?:ul|ului)deprocedurăpenal"),
+    "cc": re.compile(r"cod(?:ul|ului)contravențional"),
+    "cf": re.compile(r"cod(?:ul|ului)fiscal"),
+}
+"""Codes a law may amend, matched on its lowercase text without whitespace, ş/ţ and â folded."""
 """How many pages after its title a law may run when the next act cannot be found."""
 
 
@@ -151,6 +159,7 @@ def law_text(lines: Sequence[Line]) -> str:
 class ExtractStats:
     candidates: int = 0
     extracted: int = 0
+    not_naming_the_code: int = 0
     already: int = 0
     not_found: list[str] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)
@@ -159,12 +168,27 @@ class ExtractStats:
         return asdict(self)
 
 
-def extract_laws(conn: psycopg.Connection, store: RawStore, since: date, until: date) -> ExtractStats:
-    """Read every candidate law of the stored issues into `gazette_act`, once."""
+def codes_named(text: str) -> list[str]:
+    """Codes a text names (`Codul penal`, `Codului de procedură penală`, ...), in any spacing or spelling."""
+    flat = re.sub(r"\s+", "", text.lower().translate(_FOLD))
+    return [code for code, pattern in _CODE_RES.items() if pattern.search(flat)]
+
+
+def extract_laws(
+    conn: psycopg.Connection, store: RawStore, since: date, until: date, act: str = "cp"
+) -> ExtractStats:
+    """Read the candidate laws of the stored issues into `gazette_act`, once.
+
+    The fast page text says which codes a law's pages name; only a law naming `act` is read column by
+    column (slow). The others are recorded with the codes they name and no text, so they are not looked
+    at again, and can be read later when one of their codes is consolidated.
+    """
     stats = ExtractStats()
     entries = candidate_entries(conn, since, until)
     stats.candidates = len(entries)
-    done = {(r[0], r[1]) for r in conn.execute("select issue_id, entry from gazette_act").fetchall()}
+    rows = conn.execute("select issue_id, entry, codes, text from gazette_act").fetchall()
+    done = {(r[0], r[1]) for r in rows if r[3] or act not in r[2]}
+    stale = {(r[0], r[1]) for r in rows if not r[3] and act in r[2]}
     by_issue: dict[int, list[LawEntry]] = {}
     for entry in entries:
         if (entry.issue_id, entry.entry) in done:
@@ -185,20 +209,35 @@ def extract_laws(conn: psycopg.Connection, store: RawStore, since: date, until: 
             continue
         numbers = [int(item["number"]) for item in contents if item.get("part") in (1, None)]
         for entry in todo:
-            pages, lines = [], []
-            for start in title_pages(texts, entry.entry):
-                pages = page_range(texts, start, entry.entry, numbers)
-                lines = act_lines(pdf_text(data, pages).lines, entry.entry)
-                if lines:
-                    break
-            if not lines:
+            starts = title_pages(texts, entry.entry)
+            if not starts:
                 stats.not_found.append(f"{entry.gazette_ref} ({entry.title[:60]})")
                 continue
+            pages = page_range(texts, starts[0], entry.entry, numbers)
+            codes = codes_named(" ".join(texts[p - 1] for p in pages) + " " + entry.title)
+            text = ""
+            if act in codes:
+                lines: list[Line] = []
+                for start in starts:
+                    pages = page_range(texts, start, entry.entry, numbers)
+                    lines = act_lines(pdf_text(data, pages).lines, entry.entry)
+                    if lines:
+                        break
+                if not lines:
+                    stats.not_found.append(f"{entry.gazette_ref} ({entry.title[:60]})")
+                    continue
+                text = law_text(lines)
             try:
                 with conn.transaction():
+                    if (entry.issue_id, entry.entry) in stale:
+                        conn.execute(
+                            "delete from gazette_act where issue_id = %s and entry = %s",
+                            (entry.issue_id, entry.entry),
+                        )
                     conn.execute(
-                        "insert into gazette_act (issue_id, entry, act_id, title, adopted_on, pages, text,"
-                        " extracted_at) values (%s, %s, %s, %s, %s, %s, %s, %s)",
+                        "insert into gazette_act (issue_id, entry, act_id, title, adopted_on, pages,"
+                        " codes, text,"
+                        " extracted_at) values (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
                         (
                             entry.issue_id,
                             entry.entry,
@@ -206,12 +245,16 @@ def extract_laws(conn: psycopg.Connection, store: RawStore, since: date, until: 
                             entry.title,
                             entry.act_date,
                             pages,
-                            law_text(lines),
+                            codes,
+                            text,
                             datetime.now(UTC),
                         ),
                     )
-                stats.extracted += 1
+                if text:
+                    stats.extracted += 1
+                else:
+                    stats.not_naming_the_code += 1
             except (psycopg.Error, ValueError) as error:
                 stats.failed.append(f"{entry.gazette_ref}: {type(error).__name__}: {error}")
-        log.info("issue %s: %d law(s) read", issue_id, len(todo))
+        log.info("issue %s: %d candidate law(s)", issue_id, len(todo))
     return stats

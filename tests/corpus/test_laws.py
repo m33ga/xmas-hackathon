@@ -74,3 +74,12 @@ def test_act_lines_and_text() -> None:
         " cuprins:",
     ]
     assert act_lines(lines, 80) == []
+
+
+def test_codes_named_in_any_spacing_or_spelling() -> None:
+    from coliziune.corpus.laws import codes_named
+
+    assert codes_named("Codul penal al Republicii Moldova nr. 985-XV") == ["cp"]
+    assert codes_named("articolul 5 din Codului de procedură\npenală") == ["cpp"]
+    assert codes_named("Codul contravenţional și Codul  fiscal") == ["cc", "cf"]
+    assert codes_named("Legea nr. 100/2017 cu privire la actele normative") == []
