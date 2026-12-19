@@ -8,7 +8,7 @@ Nothing is guessed.
 import re
 from dataclasses import dataclass
 
-from coliziune.amendments.structure import split_articles
+from coliziune.amendments.structure import Point, split_articles
 from coliziune.amendments.units import (
     SUPERSCRIPTS,
     UnitRef,
@@ -53,7 +53,7 @@ _AMENDS_RE = re.compile(
 
 _CONTENT_RE = re.compile(r"(?:următorul|următoarea)\s+(?:cuprins|conținut|redacție)\s*:", re.I)
 _VERB_RE = re.compile(
-    r"\b(?:va\s+avea|vor\s+avea|se\s+(?:completează|introduce|adaugă|abrogă|substituie|înlocuiesc|înlocuiește"
+    r"\b(?:va\s+avea|vor\s+avea|se\s+(?:completează|introduce|adaugă|abrogă|substituie|substitute|înlocuiesc|înlocuiește"
     r"|exclud|exclude|modifică))\b",
     re.I,
 )
@@ -70,7 +70,7 @@ _WITH = (
     r"\s*:?\s*)?"
 )
 _SUBSTITUTE_RE = re.compile(
-    rf"{_WHAT}\s+„(?P<find>[^„”]+)”\s*,?\s*se\s+(?:substituie|înlocuiesc|înlocuiește)\s+cu\s+{_WITH}„(?P<text>.*)”",
+    rf"{_WHAT}\s+„(?P<find>[^„”]+)”\s*,?\s*se\s+(?:substituie|substitute|înlocuiesc|înlocuiește)\s+cu\s+{_WITH}„(?P<text>.*)”",
     re.I | re.S,
 )
 _INSERT_WORDS_RE = re.compile(
@@ -109,28 +109,49 @@ def parse(text: str, context: ParseContext) -> ParseResult:
         has_points = any(" pct. " in point.unit for point in article.points)
         article_scope = _article_scope(article.intro, act) if act and has_points else None
         for point in article.points:
-            scope: ProvisionId | None = article_scope
-            header = ""
-            for index, clause in enumerate(point.clauses):
-                quote = _one_line(f"{header} {clause}" if header else clause)
-                clause_act = find_act(_strip_publication(_instruction(clause))) or act
-                if index == 0 and not _VERB_RE.search(clause):
-                    header = clause
-                    scope = _header_scope(clause, clause_act, article_scope) if clause_act else None
-                    continue
-                if clause_act is None:
-                    name = unknown_code(clause) or unknown_code(article.intro)
-                    reason = f"act not in the act codes table: {name}" if name else "amended act not named"
-                    unparsed.append(Unparsed(quote=quote, reason=reason))
-                    continue
-                if index == 0:
-                    scope = _point_scope(clause, clause_act) or article_scope
-                source = AmendmentSource(act=context.source_act, unit=point.unit, quote=quote)
-                try:
-                    ops.extend(_clause_ops(clause, clause_act, scope, source))
-                except (_Unparsable, ValueError) as error:
-                    unparsed.append(Unparsed(quote=quote, reason=str(error)))
+            point_ops, point_unparsed = _parse_point(point, act, article.intro, article_scope, context)
+            ops.extend(point_ops)
+            unparsed.extend(point_unparsed)
     return ParseResult(ops=ops, unparsed=unparsed)
+
+
+def _parse_point(
+    point: Point, act: str | None, intro: str, article_scope: ProvisionId | None, context: ParseContext
+) -> tuple[list[AmendmentOp], list[Unparsed]]:
+    """The operations of one point. Any clause that cannot be read, for whatever reason, goes to unparsed."""
+    ops: list[AmendmentOp] = []
+    unparsed: list[Unparsed] = []
+    scope = article_scope
+    header = ""
+    broken_header: str | None = None
+    for index, clause in enumerate(point.clauses):
+        quote = _one_line(f"{header} {clause}" if header else clause)
+        if broken_header is not None:
+            unparsed.append(Unparsed(quote=quote, reason=f"heading of the point not read: {broken_header}"))
+            continue
+        try:
+            clause_act = find_act(_strip_publication(_instruction(clause))) or act
+            if index == 0 and not _VERB_RE.search(clause):
+                if len(point.clauses) == 1:
+                    raise _Unparsable("no known formula")  # a point with no verb at all, e.g. a typo
+                header = clause
+                try:
+                    scope = _header_scope(clause, clause_act, article_scope) if clause_act else None
+                except ValueError as error:
+                    broken_header = str(error)  # the clauses below must not fall back to another scope
+                continue
+            if clause_act is None:
+                name = unknown_code(clause) or unknown_code(intro)
+                raise _Unparsable(
+                    f"act not in the act codes table: {name}" if name else "amended act not named"
+                )
+            if index == 0:
+                scope = _point_scope(clause, clause_act) or article_scope
+            source = AmendmentSource(act=context.source_act, unit=point.unit, quote=quote)
+            ops.extend(_clause_ops(clause, clause_act, scope, source))
+        except (_Unparsable, ValueError) as error:
+            unparsed.append(Unparsed(quote=quote, reason=str(error)))
+    return ops, unparsed
 
 
 def _clause_ops(
@@ -296,12 +317,12 @@ def _verb_prefix(instruction: str) -> str:
 
 
 def _header_scope(header: str, act: str, base: ProvisionId | None) -> ProvisionId | None:
-    """`La articolul 21:` or `La articolul 112 alineatul (1),` sets the scope of the clauses below it."""
-    refs = find_unit_refs(_strip_act_name(header))
-    try:
-        return apply_refs(base, act, refs) if refs else base
-    except ValueError:
-        return base
+    """`La articolul 21:` or `La articolul 112 alineatul (1),` sets the scope of the clauses below it.
+
+    Raises ValueError when the heading names units that cannot be a single scope (`alineatele (1) și (2)`).
+    """
+    refs = find_unit_refs(_QUOTED_RE.sub("„”", _strip_act_name(header)))
+    return apply_refs(base, act, refs) if refs else base
 
 
 def _article_scope(intro: str, act: str) -> ProvisionId | None:
@@ -311,11 +332,11 @@ def _article_scope(intro: str, act: str) -> ProvisionId | None:
     `alineatul (8)` of article 37 the scope of points such as `Alineatul se completează cu ...`.
     """
     verb = _AMENDS_RE.search(intro)
-    head = _strip_act_name(intro[: verb.start()] if verb else intro)
-    refs = find_unit_refs(head)
-    if not refs or refs[0].kind != "art":
-        return None
+    head = _QUOTED_RE.sub("„”", _strip_act_name(intro[: verb.start()] if verb else intro))
     try:
+        refs = find_unit_refs(head)
+        if not refs or refs[0].kind != "art":
+            return None
         return apply_refs(None, act, refs)
     except ValueError:
         return None

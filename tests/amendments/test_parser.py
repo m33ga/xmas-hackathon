@@ -327,3 +327,47 @@ def test_articolul_with_roman_numeral_is_an_article() -> None:
     assert [(o.source.unit, o.op, o.target) for o in result.ops] == [
         ("art. I pct. 1", "repeal", "md/cp/art-326/alin-3")
     ]
+
+
+def test_range_inside_quoted_words_does_not_break_the_bill() -> None:
+    """Bill 457/2026 point 16: a typo ("se substitute") and a range ("10)-13¹)") inside the quoted words."""
+    text = (
+        "Art. I. \u2013 Codul de procedură penală al Republicii Moldova nr. 122/2003"
+        " se modifică după cum urmează:\n"
+        "1. La articolul 498 alineatul (3), textul „pct. 10)-13)” se substitute cu\n"
+        "textul „pct. 10)-13¹)”.\n"
+    )
+    result = parse(text, ParseContext(source_act="proiect-2026-457"))
+    assert result.unparsed == []
+    assert [(o.op, o.target, o.find, o.text) for o in result.ops] == [
+        ("substitute", "md/cpp/art-498/alin-3", "pct. 10)-13)", "pct. 10)-13¹)")
+    ]
+
+
+def test_point_without_any_formula_is_reported() -> None:
+    text = (
+        "Art. I. \u2013 Codul penal al Republicii Moldova nr. 985/2002 se modifică după cum urmează:\n"
+        "1. La articolul 16 alineatul (3), textul „de până la 5 ani” se schimbă în „de până la 7 ani”.\n"
+    )
+    result = parse(text, ParseContext(source_act="lege-2024-1"))
+    assert result.ops == []
+    assert [u.reason for u in result.unparsed] == ["no known formula"]
+
+
+def test_unexpandable_range_is_unparsed_not_raised() -> None:
+    result = parse("La articolul 5, alineatele (10)-(13¹) se abrogă.", CP)
+    assert result.ops == []
+    assert result.unparsed[0].reason == "cannot expand range 10-13-1"
+
+
+def test_clauses_under_an_unreadable_heading_are_all_unparsed() -> None:
+    text = (
+        "Art. I. \u2013 Codul penal al Republicii Moldova nr. 985/2002 se modifică după cum urmează:\n"
+        "1. La articolul 5 alineatele (1) și (2):\n"
+        "cuvintele „șase” se substituie cu cuvintele „șapte”;\n"
+        "cuvintele „opt” se exclud.\n"
+    )
+    result = parse(text, ParseContext(source_act="lege-2024-1"))
+    assert result.ops == []
+    assert len(result.unparsed) == 2
+    assert all(u.reason.startswith("heading of the point not read: ") for u in result.unparsed)
