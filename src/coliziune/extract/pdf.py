@@ -55,18 +55,31 @@ class PdfText:
     """Pages without a text layer (a scanned page, or a blank one)."""
 
 
-def pdf_text(data: bytes) -> PdfText:
-    """Every line of the PDF in reading order."""
+def pdf_text(data: bytes, pages: Sequence[int] | None = None) -> PdfText:
+    """Every line of the PDF in reading order; only the 1-based `pages` when given."""
     lines: list[Line] = []
     empty: list[int] = []
     with pdfplumber.open(io.BytesIO(data)) as pdf:
         for number, page in enumerate(pdf.pages, 1):
+            if pages is not None and number not in pages:
+                continue
             words = page_words(page.chars)
             if not words:
                 empty.append(number)
                 continue
             lines += reading_order(words, page.width, page=number)
         return PdfText(tuple(lines), len(pdf.pages), tuple(empty))
+
+
+def page_texts(data: bytes) -> list[str]:
+    """Plain text of every page, fast (pdfium) and not column-aware: for finding where an act is."""
+    import pypdfium2
+
+    pdf = pypdfium2.PdfDocument(data)
+    try:
+        return [pdf[i].get_textpage().get_text_range() for i in range(len(pdf))]
+    finally:
+        pdf.close()
 
 
 def page_words(chars: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
