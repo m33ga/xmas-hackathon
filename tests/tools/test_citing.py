@@ -3,9 +3,10 @@ from datetime import date
 import pytest
 
 from coliziune.contracts import ProvisionVersion
-from coliziune.tools.citing import SNIPPET_RADIUS, snippet, who_cites
+from coliziune.tools.citing import snippet, who_cites
 from coliziune.tools.errors import ProvisionNotFound
 from coliziune.tools.store import Reference
+from coliziune.tools.text import SNIPPET_RADIUS
 from tests.tools.examples import BASE, TODAY, fixture_store, small_store
 
 

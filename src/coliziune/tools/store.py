@@ -121,6 +121,29 @@ class MemoryStore:
         return [r for r in self.references if r.to_provision in around or r.to_provision.startswith(prefix)]
 
 
+def inherited_heading(store: Store, provision: Provision) -> str | None:
+    """The provision's heading, or the heading of the nearest unit around it: an alineat gets the
+    caption of its article, so a reader always sees what the article is about."""
+    current: Provision | None = provision
+    while current is not None:
+        if current.heading:
+            return current.heading
+        current = store.provision(current.parent_id) if current.parent_id else None
+    return None
+
+
+def document_order(store: Store, provision_id: str) -> tuple[str, tuple[int, ...]]:
+    """Sort key that puts provisions in the order of the law: act, then the ordinals from the article down."""
+    ordinals: list[int] = []
+    act = ""
+    current = store.provision(provision_id)
+    while current is not None:
+        ordinals.append(current.ordinal)
+        act = current.act_id
+        current = store.provision(current.parent_id) if current.parent_id else None
+    return act, tuple(reversed(ordinals))
+
+
 def enclosing_ids(provision_id: str) -> list[str]:
     """The provision and every unit around it, innermost first: `md/cp/art-60/alin-1`, `md/cp/art-60`."""
     ids = []

@@ -4,7 +4,8 @@ from datetime import date
 
 from coliziune.contracts import DEFAULT_MAX_CHARS, ProvisionId, ProvisionView
 from coliziune.tools.errors import ProvisionNotFound
-from coliziune.tools.store import Provision, Store
+from coliziune.tools.store import Store, inherited_heading
+from coliziune.tools.text import trim
 
 
 def get_provision(
@@ -31,7 +32,7 @@ def get_provision(
         id=canonical,
         version=version.version_id,
         act=provision.act_id,
-        heading=heading(store, provision),
+        heading=inherited_heading(store, provision),
         text=text,
         valid_from=version.valid_from,
         valid_to=version.valid_to,
@@ -39,24 +40,6 @@ def get_provision(
         children=children_in_force(store, canonical, day),
         truncated=truncated,
     )
-
-
-def trim(text: str, max_chars: int) -> tuple[str, bool]:
-    """`text` cut to `max_chars` characters, and whether it was cut."""
-    if len(text) <= max_chars:
-        return text, False
-    return text[:max_chars], True
-
-
-def heading(store: Store, provision: Provision) -> str | None:
-    """The provision's heading, or the heading of the nearest unit around it: an alineat gets the
-    caption of its article, so a model always sees what the article is about."""
-    current: Provision | None = provision
-    while current is not None:
-        if current.heading:
-            return current.heading
-        current = store.provision(current.parent_id) if current.parent_id else None
-    return None
 
 
 def children_in_force(store: Store, provision_id: str, as_of: date) -> list[str]:

@@ -4,12 +4,10 @@ from datetime import date
 
 from coliziune.contracts import CitingHit, ProvisionId
 from coliziune.tools.errors import ProvisionNotFound
-from coliziune.tools.store import Store
+from coliziune.tools.store import Store, document_order
+from coliziune.tools.text import SNIPPET_RADIUS, window
 
 DEFAULT_LIMIT = 20
-SNIPPET_RADIUS = 120
-"""Characters of the citing text kept on each side of the citation."""
-ELLIPSIS = "..."
 
 
 def who_cites(
@@ -49,23 +47,6 @@ def snippet(text: str, citation: str) -> str:
     When the citation is not written in `text` as recorded, the start of `text` is shown.
     """
     at = text.find(citation)
-    length = len(citation)
     if at < 0:
-        at, length = 0, SNIPPET_RADIUS
-    start = max(0, at - SNIPPET_RADIUS)
-    end = min(len(text), at + length + SNIPPET_RADIUS)
-    before = ELLIPSIS if start > 0 else ""
-    after = ELLIPSIS if end < len(text) else ""
-    return f"{before}{text[start:end]}{after}"
-
-
-def document_order(store: Store, provision_id: str) -> tuple[str, tuple[int, ...]]:
-    """Sort key that puts provisions in the order of the law: act, then the ordinals from the article down."""
-    ordinals: list[int] = []
-    act = ""
-    current = store.provision(provision_id)
-    while current is not None:
-        ordinals.append(current.ordinal)
-        act = current.act_id
-        current = store.provision(current.parent_id) if current.parent_id else None
-    return act, tuple(reversed(ordinals))
+        return window(text, 0, SNIPPET_RADIUS)
+    return window(text, at, at + len(citation))
