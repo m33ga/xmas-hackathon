@@ -1,0 +1,7 @@
+# Smoke cases
+
+`smoke.jsonl` contains five development-only cases derived from the already committed 2009 Criminal Code fixture and existing manual change sets. Regenerate from the repository root with `uv run python -m coliziune.bench.smoke`. No model creates legal text or assigns labels; numerical substitutions preserve the rest of the historical provision, and expectations follow the frozen graph and art. 16/60 thresholds. The negative control only asserts that there is no category change, not that the amendment is legally harmless.
+
+The five cases are smoke tests, not a held-out evaluation or assertions about the current law. `checked_by` remains null until a person checks each case. The production corpus and its dated versions are required for a larger golden set, the hashed dev/test partition, and historical amnesty validation. The current fake MCP server only serves stored fixture change sets; it does not yet serve the newly generated amendments. Do not treat fixture scoring as model performance.
+
+`uv run pytest tests/bench` verifies exact regeneration and task-specific scoring on the separate existing harness result fixtures, including a false alarm control. Scores deduplicate provision IDs or (task kind, target); a correct empty prediction scores 1 for precision/recall, a false alarm on an empty expectation scores 0 for precision. `invalid_citations` is the existing grounding rejection count, not a separately computed corpus validation rate. The matrix runner, stored runs, confidence intervals, and report remain pending.
