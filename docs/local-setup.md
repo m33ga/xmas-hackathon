@@ -1,0 +1,166 @@
+# Local setup
+
+Everything Coliziune needs runs on one machine: a small open model in LM Studio, Postgres in Docker, the MCP tool server, the review queue and the HTTP API. This page gets a fresh Windows PC or Mac from nothing to a real review, then to an API that others can reach.
+
+You need [uv](https://docs.astral.sh/uv/), Docker Desktop and git.
+
+## 1. LM Studio
+
+Install LM Studio from the official source only.
+
+| | Windows | macOS (Apple Silicon) |
+|---|---|---|
+| Install | `winget install --id ElementLabs.LMStudio -e` or the installer from https://lmstudio.ai | `brew install --cask lm-studio` or the `.dmg` from https://lmstudio.ai |
+| Start once | Open LM Studio from the Start menu, then close the window | Open LM Studio from Applications, then close the window |
+| CLI | `%USERPROFILE%\.lmstudio\bin\lms.exe` | `~/.lmstudio/bin/lms` |
+
+The first start creates `~/.lmstudio` and downloads the inference runtime (llama.cpp for your GPU; MLX too on a Mac). Then put the `lms` CLI on your PATH and open a new terminal:
+
+```
+# Windows (PowerShell)
+& "$env:LOCALAPPDATA\Programs\LM Studio\resources\app\.webpack\lms.exe" bootstrap -y
+# macOS
+~/.lmstudio/bin/lms bootstrap
+```
+
+Check it: `lms version` and `lms runtime survey` (shows the GPU and how much memory the runtime sees).
+
+## 2. Pick a model
+
+The model must support tool calling and fit in GPU memory (VRAM on a PC, about 70 % of unified memory on a Mac) with room for the context. Prefer a model without a thinking phase, or one whose thinking LM Studio separates from the answer: thinking costs minutes per review on small GPUs.
+
+| GPU memory | Model (LM Studio catalog) | Download | Notes |
+|---|---|---|---|
+| 6 GB | `qwen/qwen3-4b-2507` @ Q4_K_M | 2.5 GB | Instruct 2507, no thinking. Our reference model on a GTX 1660 Ti |
+| 8-12 GB | `qwen/qwen3-8b` @ Q4_K_M | about 5 GB | Thinks by default (not tested here). If thinking makes reviews too slow, turn it off in LM Studio's model settings where offered, never in our prompts (fairness, docs/evaluation.md) |
+| 16 GB+ (or a Mac with 16 GB+) | `qwen/qwen3.5-9b` or larger | `lms get --select` shows sizes | On a Mac, try the MLX build (`lms get ... --mlx`) |
+
+The final list is chosen by the benchmark (docs/evaluation.md); any model with tool calling can be registered and compared.
+
+```
+lms get qwen/qwen3-4b-2507@q4_k_m --gguf -y   # on a Mac, --mlx for the MLX build
+lms ls                                         # the model key to use below
+lms load qwen/qwen3-4b-2507 --gpu max --context-length 32768 --parallel 1 -y
+lms server start --port 1234
+lms ps                                         # what is loaded
+curl http://localhost:1234/v1/models           # what the server offers
+```
+
+`--parallel 1` because reviews run one at a time; more slots only share the same memory. If the model does not fit with `--gpu max`, lower the context (`--context-length 16384`) or let LM Studio choose (`--auto`). `lms load ... --estimate-only` shows the memory a load needs without loading. LM Studio also loads a downloaded model on its first request (just in time), so `/v1/models` lists every downloaded model, not only loaded ones.
+
+## 3. Register the model
+
+Add an entry to `config/models.yaml` (contract 8 in docs/contracts.md). `model` is the exact id that `GET /v1/models` reports; `id` is our name for it.
+
+```yaml
+  - id: qwen3-4b-2507-q4
+    endpoint: http://localhost:1234/v1
+    model: qwen/qwen3-4b-2507
+    tool_calling: native      # or structured: prompted JSON actions, for models whose tool calls are unreliable
+    context: 32768            # the context you load the model with
+    temperature: 0.1          # the same for every model (fairness, docs/evaluation.md)
+    notes: Q4_K_M GGUF, LM Studio, llama.cpp CUDA
+```
+
+Set `default:` to the model this machine should use and `hardware:` to its CPU, GPU, VRAM and RAM. A team member with another model on another machine can keep a local copy of the registry and point `MODEL_REGISTRY` in `.env` at it, so `config/models.yaml` holds only the shared entries.
+
+Then check that the server answers and offers the model:
+
+```
+uv run coliziune models check --model qwen3-4b-2507-q4
+```
+
+It exits 1 and says what to fix when the server is down or does not offer the model.
+
+## 4. Project, database and tool server
+
+```
+uv sync
+cp .env.example .env            # Windows PowerShell: Copy-Item .env.example .env
+docker compose up -d --wait     # Postgres 16 with pgvector on 127.0.0.1:5432
+uv run coliziune db migrate
+```
+
+Rag and harness modes need the MCP tool server at `TOOLS_URL` (`.env`). Until the tools read Postgres, serve the corpus fixture from memory in its own terminal:
+
+```
+uv run coliziune tools serve --fake --http 8765
+```
+
+`uv run python tests/harness/sample_tools.py --http 8765` is the smaller stand-in the harness tests use; unlike the fixture server it also has `run_checks`.
+
+## 5. Run a review
+
+```
+uv run coliziune reviews run --change-set tests/fixtures/changesets/manual-cp-326-penalty-cut.json --model qwen3-4b-2507-q4 --mode bare
+uv run coliziune reviews run --change-set tests/fixtures/changesets/manual-cp-326-penalty-cut.json --model qwen3-4b-2507-q4 --mode rag
+uv run coliziune reviews run --change-set tests/fixtures/changesets/manual-cp-326-penalty-cut.json --model qwen3-4b-2507-q4 --mode harness
+```
+
+With the sample server, review `tests/harness/change_set.json` instead: the change sets must name provisions the tool server knows.
+
+The result (contract 7) prints as JSON; `--out result.json` also writes it. `usage` holds tokens and seconds, `grounding` how many citations the run retrieved, cited, rejected and dropped. Use `--model qwen3-4b-2507-q4-structured` for the same model through prompted JSON actions instead of OpenAI tool calls.
+
+Measured on the reference PC (i7-9750H, GTX 1660 Ti 6 GB, 32 GB RAM, LM Studio 0.4.31, llama.cpp CUDA), with the sample tool server and `tests/harness/change_set.json` (one high finding comes from its `run_checks`):
+
+| Tool calling | Mode | Findings (check + model) | Risk | Citations cited / rejected / dropped findings | Tool calls | Tokens in / out | Seconds |
+|---|---|---|---|---|---|---|---|
+| native | bare | 0 + 2 | 51 | 2 / 0 / 0 | 0 | 906 / 426 | 10 |
+| native | rag | 0 + 2 | 51 | 6 / 0 / 0 | 2 | 1615 / 860 | 27 |
+| native | harness | 1 + 3 | 96 | 6 / 0 / 0 | 10 | 21196 / 5425 | 403 |
+| structured | bare | 0 + 2 | 66 | 3 / 0 / 1 | 0 | 833 / 870 | 23 |
+| structured | rag | 0 + 3 | 81 | 7 / 0 / 0 | 2 | 1542 / 1082 | 33 |
+| structured | harness | 1 + 2 | 81 | 4 / 0 / 0 | 9 | 16574 / 780 | 44 |
+
+With `coliziune tools serve --fake` and `tests/fixtures/changesets/manual-cp-326-penalty-cut.json` (no `run_checks`, so no check findings):
+
+| Tool calling | Mode | Findings | Risk | Citations cited / rejected / dropped findings | Tool calls | Tokens in / out | Seconds |
+|---|---|---|---|---|---|---|---|
+| structured | bare | 2 | 66 | 3 / 0 / 1 | 0 | 940 / 928 | 24 |
+| structured | rag | 4 | 81 | 7 / 0 / 0 | 2 | 1881 / 1293 | 43 |
+| structured | harness | 3 | 81 | 6 / 0 / 0 | 6 | 13276 / 1297 | 71 |
+| native | harness | 3 | 66 | 8 / 4 / 1 | 8 | 41007 / 7276 | 751 |
+
+One run each, so only a sign of what works, not a benchmark (docs/evaluation.md). In native harness mode this model, once its tool budget is spent, tends to write the review as plain text and then repeat itself until the 4096-token answer cap; the harness then asks it again to answer through the tool, which it does. That is most of the 403 seconds. Structured mode does not run into it, which is why the structured entry is the default in `config/models.yaml`.
+
+## 6. API and review queue
+
+In two more terminals:
+
+```
+uv run coliziune api serve                                  # http://127.0.0.1:8000/api/v1/docs
+uv run coliziune reviews run-queue --watch 10 --max-priority 0
+```
+
+`curl http://127.0.0.1:8000/api/v1/health` reports whether the database and the default model's endpoint answer. `run-queue --watch 10` looks for queued reviews every 10 seconds; `--max-priority 0` runs only manual proposals (by day, leave bills to the nightly run). Writing through the API needs a member token: `uv run coliziune members add --name "Ana"`.
+
+## 7. Share the API with ngrok
+
+To let the UI or teammates reach the API on your machine, tunnel it with [ngrok](https://ngrok.com/download). Use your own ngrok account; the authtoken goes in your ngrok config (`ngrok config add-authtoken ...`), never in the repository.
+
+In `.env`, before `api serve`:
+
+```
+TRUST_FORWARDED=1                                   # rate limits per real client (X-Forwarded-For)
+CORS_ORIGINS=https://<org>.github.io                # the UI's origin; comma-separated for several
+```
+
+Then:
+
+```
+uv run coliziune api serve
+ngrok http 8000
+```
+
+ngrok prints the public `https://....ngrok-free.app` URL; the API is at `<url>/api/v1`. Reading is open to anyone with the URL, writing needs a member token. Stop ngrok when the demo is over.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `lms bootstrap`: Cannot find LM Studio installation | Start the LM Studio app once, then run it again |
+| `models check`: did not answer GET /models | `lms server start --port 1234`; check `endpoint` in the registry |
+| `models check`: does not serve '...' | `lms ls` shows the key; `lms get` it, or fix `model` in the registry |
+| A review takes minutes | The model is partly on the CPU (`lms ps`) or thinks a lot: lower the context, pick a smaller or non-thinking model. On a 6 GB GPU a 4B model takes under a minute for a structured harness review, about seven minutes native (see the table above) |
+| `error: model ... did not return a valid review` | The model never produced the review shape, or ran into the 4096-token answer cap (`MAX_OUTPUT_TOKENS`, the same for every model). Try `tool_calling: structured`, or another model |
+| `error: cannot reach the MCP tool server` | Start the tool server; check `TOOLS_URL` |

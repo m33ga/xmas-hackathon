@@ -1,13 +1,27 @@
 # Model registry, docs/contracts.md section 8.
-# Example entry; the real list is chosen by the benchmark (docs/evaluation.md).
+# Real entries are models we have run; the final list is chosen by the benchmark (docs/evaluation.md).
+# Setting up a model locally: docs/local-setup.md. A machine with another model can point MODEL_REGISTRY
+# at its own copy of this file.
 models:
-  - id: qwen3-8b-q4
+  - id: qwen3-4b-2507-q4
     endpoint: http://localhost:1234/v1
-    model: qwen/qwen3-8b
+    model: qwen/qwen3-4b-2507
     tool_calling: native
     context: 32768
     temperature: 0.1
-    notes: Q4_K_M, LM Studio
+    notes: >-
+      Qwen3 4B Instruct 2507 (no thinking phase), Q4_K_M GGUF 2.5 GB, LM Studio 0.4.31 llama.cpp CUDA,
+      loaded with `lms load qwen/qwen3-4b-2507 --gpu max --context-length 32768 --parallel 1`.
+      Harness reviews take about 7 minutes here (docs/local-setup.md)
+  - id: qwen3-4b-2507-q4-structured
+    endpoint: http://localhost:1234/v1
+    model: qwen/qwen3-4b-2507
+    tool_calling: structured
+    context: 32768
+    temperature: 0.1
+    notes: >-
+      The same model through prompted JSON actions instead of OpenAI tool calls. Harness reviews take
+      under a minute on a GTX 1660 Ti, so it is the default here
   # Scripted local models for tests and demos without a GPU: run `coliziune models fake`.
   - id: fake-native
     endpoint: http://127.0.0.1:1235/v1
@@ -21,5 +35,5 @@ models:
     tool_calling: structured
     context: 32768
     temperature: 0.1
-default: qwen3-8b-q4   # the model for reviews that name none
-hardware: "fill in: CPU, GPU, VRAM, RAM"
+default: qwen3-4b-2507-q4-structured   # the model for reviews that name none
+hardware: "Intel Core i7-9750H, NVIDIA GeForce GTX 1660 Ti 6 GB VRAM, 32 GB RAM, Windows 10"

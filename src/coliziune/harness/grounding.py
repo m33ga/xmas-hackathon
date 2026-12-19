@@ -1,5 +1,6 @@
 """Turns the model's answer into contract findings and counts what had to be removed.
 
+- A version id where a provision id belongs (a finding's target, `affected`) stands for its provision.
 - A finding whose target is not a provision id is dropped.
 - A citation that is not a version id is rejected.
 - `retrieved` is the set of version ids the run retrieved (empty in bare mode); it is counted either way.
@@ -31,7 +32,8 @@ def ground(answer: ModelReview, retrieved: set[str] | None = None, *, enforce: b
         cited += len(raw.citations)
         kept = [c for c in raw.citations if _acceptable(c, retrieved if enforce else None)]
         rejected += len(raw.citations) - len(kept)
-        if not PROVISION_ID_RE.fullmatch(raw.target) or (enforce and not kept):
+        target = provision_of(raw.target)
+        if target is None or (enforce and not kept):
             dropped += 1
             continue
         findings.append(
@@ -40,14 +42,22 @@ def ground(answer: ModelReview, retrieved: set[str] | None = None, *, enforce: b
                 severity=raw.severity,
                 title=raw.title,
                 explanation=raw.explanation,
-                target=raw.target,
+                target=target,
                 citations=kept,
                 source="model",
             )
         )
-    affected = list(dict.fromkeys(a for a in answer.affected if PROVISION_ID_RE.fullmatch(a)))
+    affected = list(dict.fromkeys(p for p in map(provision_of, answer.affected) if p is not None))
     grounding = Grounding(retrieved=len(retrieved), cited=cited, rejected=rejected, dropped=dropped)
     return Grounded(findings=findings, affected=affected, grounding=grounding)
+
+
+def provision_of(value: str) -> str | None:
+    """The provision id that `value` names: itself, or the provision of a version id. None if neither."""
+    if PROVISION_ID_RE.fullmatch(value):
+        return value
+    version = VERSION_ID_RE.fullmatch(value)
+    return version.group("provision_id") if version else None
 
 
 def _acceptable(citation: str, retrieved: set[str] | None) -> bool:

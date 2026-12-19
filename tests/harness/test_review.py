@@ -6,9 +6,10 @@ from pydantic_ai.mcp import MCPToolset
 
 from coliziune.contracts import ChangeSet, ModelEntry, ReviewResult
 from coliziune.harness import run_review
-from coliziune.harness.errors import ModelUnavailable, NotReviewable, ToolServerUnavailable
+from coliziune.harness.errors import ModelUnavailable, NotReviewable, ReviewFailed, ToolServerUnavailable
 from coliziune.harness.fake_model import start_in_thread
 from coliziune.harness.prompts import change_set_prompt, citation
+from coliziune.harness.registry import MAX_OUTPUT_TOKENS, build_model
 from tests.harness.sample_tools import server as sample_tools
 
 HERE = Path(__file__).parent
@@ -128,3 +129,20 @@ def test_tool_server_down_is_reported_plainly(fake_endpoint):
     toolset = MCPToolset(f"http://127.0.0.1:{_free_port()}/mcp")
     with pytest.raises(ToolServerUnavailable, match="TOOLS_URL"):
         run_review(CHANGE_SET, entry(fake_endpoint, "native"), "rag", hardware="test", toolset=toolset)
+
+
+@pytest.mark.parametrize("tool_calling", ["native", "structured"])
+def test_an_answer_that_never_fits_the_schema_fails_the_review_plainly(tmp_path, tool_calling):
+    script = tmp_path / "answer.json"
+    script.write_text(json.dumps({"findings": "none"}), encoding="utf-8")
+    server, url = start_in_thread(script)
+    try:
+        with pytest.raises(ReviewFailed, match="did not return a valid review"):
+            run_review(CHANGE_SET, entry(url, tool_calling), "bare", hardware="test")
+    finally:
+        server.shutdown()
+
+
+def test_every_model_gets_the_same_output_token_cap():
+    model = build_model(entry("http://127.0.0.1:1/v1", "native"))
+    assert model.settings == {"temperature": 0.1, "max_tokens": MAX_OUTPUT_TOKENS}

@@ -13,6 +13,7 @@ from pydantic_ai.mcp import MCPError, MCPToolset
 from pydantic_ai.toolsets import ToolsetTool, WrapperToolset
 
 from coliziune.contracts.ids import VERSION_ID_RE
+from coliziune.harness.grounding import provision_of
 
 EXPLORE_TOOLS = (
     "get_provision",
@@ -37,6 +38,14 @@ def versions_in(value: Any) -> set[str]:
     if isinstance(value, list | tuple):
         return set().union(*(versions_in(v) for v in value)) if value else set()
     return set()
+
+
+def _provision_ids(args: dict[str, Any]) -> dict[str, Any]:
+    """A version id given where a tool takes a provision `id` means that provision; `as_of` sets the date."""
+    value = args.get("id")
+    if isinstance(value, str) and VERSION_ID_RE.fullmatch(value):
+        return {**args, "id": provision_of(value)}
+    return args
 
 
 class ToolFailed(Exception):
@@ -68,6 +77,11 @@ class ToolSession:
     def explore_tools(self) -> list[str]:
         return [name for name in EXPLORE_TOOLS if self.has(name)]
 
+    @property
+    def offered_tools(self) -> list[str]:
+        """The exploration tools while budget is left; none after, so the model can only answer."""
+        return self.explore_tools if self.model_calls < self.budget else []
+
     async def call(self, name: str, args: dict[str, Any]) -> Any:
         """A call made by the procedure. Raises ToolFailed if the tool reports an error."""
         args = dict(args)
@@ -89,7 +103,7 @@ class ToolSession:
             return {"error": BUDGET_USED_UP}
         self.model_calls += 1
         try:
-            return await self.call(name, args)
+            return await self.call(name, _provision_ids(args))
         except ToolFailed as error:
             return {"error": str(error)}
 
@@ -103,7 +117,7 @@ class BudgetedToolset(WrapperToolset[Any]):
     async def get_tools(self, ctx: RunContext[Any]) -> dict[str, ToolsetTool[Any]]:
         tools = await self.wrapped.get_tools(ctx)
         assert self.session is not None
-        return {name: tool for name, tool in tools.items() if name in self.session.explore_tools}
+        return {name: tool for name, tool in tools.items() if name in self.session.offered_tools}
 
     async def call_tool(
         self, name: str, tool_args: dict[str, Any], ctx: RunContext[Any], tool: ToolsetTool[Any]

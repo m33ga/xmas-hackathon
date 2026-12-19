@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime
 
 from pydantic_ai import Agent
-from pydantic_ai.exceptions import ModelAPIError
+from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError, UnexpectedModelBehavior
 from pydantic_ai.mcp import MCPToolset
 from pydantic_ai.output import PromptedOutput, ToolOutput
 
@@ -72,28 +72,38 @@ async def review(
 
     started = time.perf_counter()
     model = build_model(entry)
-    try:
-        if mode == "harness":
-            outcome = await harness_review(
-                change_set, entry, model, toolset or default_toolset(), tool_budget
-            )
-            findings, affected, grounding = outcome.findings, outcome.affected, outcome.grounding
-            usage, tool_calls = outcome.usage, outcome.tool_calls
-        else:
-            context: list[SearchHit] = []
-            tool_calls = 0
-            if mode == "rag":
-                context = await retrieve(toolset or default_toolset(), change_set, limit=RAG_LIMIT)
-                tool_calls = len(queries(change_set)) * len(SEARCH_TOOLS)
-            agent = Agent(model, instructions=INSTRUCTIONS, output_type=output_spec(entry))
-            run = await agent.run(change_set_prompt(change_set, context))
-            grounded = ground(run.output, retrieved={hit.version for hit in context})
-            findings, affected, grounding = grounded.findings, grounded.affected, grounded.grounding
-            usage = run.usage
-    except ModelAPIError as error:
-        raise ModelUnavailable(
-            f"model {entry.id!r} at {entry.endpoint} did not answer ({error}). Is the model server running?"
-        ) from error
+    async with model:  # closes the model's HTTP connections inside the event loop
+        try:
+            if mode == "harness":
+                outcome = await harness_review(
+                    change_set, entry, model, toolset or default_toolset(), tool_budget
+                )
+                findings, affected, grounding = outcome.findings, outcome.affected, outcome.grounding
+                usage, tool_calls = outcome.usage, outcome.tool_calls
+            else:
+                context: list[SearchHit] = []
+                tool_calls = 0
+                if mode == "rag":
+                    context = await retrieve(toolset or default_toolset(), change_set, limit=RAG_LIMIT)
+                    tool_calls = len(queries(change_set)) * len(SEARCH_TOOLS)
+                agent = Agent(model, instructions=INSTRUCTIONS, output_type=output_spec(entry))
+                run = await agent.run(change_set_prompt(change_set, context))
+                grounded = ground(run.output, retrieved={hit.version for hit in context})
+                findings, affected, grounding = grounded.findings, grounded.affected, grounded.grounding
+                usage = run.usage
+        except ModelHTTPError as error:
+            raise ModelUnavailable(
+                f"model server at {entry.endpoint} refused the request for {entry.model!r} "
+                f"(HTTP {error.status_code}: {error.body}). "
+                "Is that model available (`coliziune models check`)?"
+            ) from error
+        except ModelAPIError as error:
+            raise ModelUnavailable(
+                f"model {entry.id!r} at {entry.endpoint} did not answer ({error}). "
+                "Is the model server running?"
+            ) from error
+        except UnexpectedModelBehavior as error:
+            raise ReviewFailed(f"model {entry.id!r} did not return a valid review ({error})") from error
     seconds = time.perf_counter() - started
 
     return ReviewResult(

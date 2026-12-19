@@ -20,7 +20,7 @@ uv run coliziune models fake            # OpenAI-compatible server on port 1235
 uv run coliziune reviews run --change-set tests/harness/change_set.json --model fake-native
 ```
 
-With LM Studio running, use a model id from `config/models.yaml` instead.
+With LM Studio running, use a model id from `config/models.yaml` instead. [docs/local-setup.md](docs/local-setup.md) sets up a real local model on Windows or macOS (LM Studio, picking a model by GPU memory, the registry entry, `coliziune models check`), then the API, the queue and an ngrok tunnel.
 
 Rag and harness modes also need the MCP tool server at `TOOLS_URL`. Until the tools read Postgres, `coliziune tools serve --fake` serves the corpus fixture from memory: art. 16, 60, 95, 97 and 326 of the Criminal Code. It offers `get_provision`, `who_cites`, `search_text` and `search_semantic`. `run_checks` is not there yet, and the harness skips it meanwhile:
 
