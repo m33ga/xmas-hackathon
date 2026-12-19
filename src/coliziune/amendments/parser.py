@@ -41,7 +41,9 @@ class _Unparsable(Exception):
 
 _WS_RE = re.compile(r"\s+")
 _NORMALISE = str.maketrans({"ş": "ș", "ţ": "ț", "Ş": "Ș", "Ţ": "Ț", "«": "„", "»": "”", "“": "”"})
-_WRONG_OPENING_QUOTE_RE = re.compile(r"(:\s*)”(?=[^\s.,;:”])")
+_WRONG_OPENING_QUOTE_RE = re.compile(r"(:\s*)”(?=[^\s.,;:”])|(?<=\s)”(?=[\w(])")
+_DOUBLE_COMMA_QUOTE_RE = re.compile(r",,(?=\S)")
+_QUOTE_BOUNDARY_RE = re.compile(r"”\s*[.;,]?\s*„")
 """New text opened with a closing quote after a colon (`următorul text: ”Este ...”`), seen in drafts."""
 
 _PUBLICATION_RE = re.compile(r"\((?:[^()]|\([^()]*\))*Monitorul\s+Oficial(?:[^()]|\([^()]*\))*\)", re.I)
@@ -74,7 +76,7 @@ _SUBSTITUTE_RE = re.compile(
     re.I | re.S,
 )
 _INSERT_WORDS_RE = re.compile(
-    rf"după\s+{_WHAT}\s+„(?P<find>[^„”]+)”\s*,?\s*se\s+completează\s+cu\s+{_WITH}„(?P<text>.*)”",
+    rf"după\s+{_WHAT}\s+„(?P<find>[^„”]+)”\s*,?\s*se\s+(?:completează\s+cu|introduce)\s+{_WITH}„(?P<text>.*)”",
     re.I | re.S,
 )
 _DELETE_WORDS_RE = re.compile(rf"{_WHAT}\s+„(?P<find>[^„”]+)”\s*,?\s*se\s+(?:exclud|exclude|abrogă)\b", re.I)
@@ -97,7 +99,8 @@ _PARAGRAPH_RE = re.compile(
 
 def parse(text: str, context: ParseContext) -> ParseResult:
     """Parse amending text (a whole law or bill, one article, or one instruction) into operations."""
-    text = _WRONG_OPENING_QUOTE_RE.sub(r"\1„", text.translate(_NORMALISE))
+    text = _DOUBLE_COMMA_QUOTE_RE.sub("„", text.translate(_NORMALISE))
+    text = _WRONG_OPENING_QUOTE_RE.sub(lambda m: (m[1] or "") + "„", text)
     ops: list[AmendmentOp] = []
     unparsed: list[Unparsed] = []
     for article in split_articles(text):
@@ -169,8 +172,10 @@ def _clause_ops(
         if _INSERT_RE.search(instruction):
             return _insert_ops(instruction, content, act, scope, source)
         if re.search(r"\bva\s+avea\b|\bvor\s+avea\b", instruction, re.I):
-            target = _target(instruction, act, scope)
-            return [_op(target, "replace", source, text=content)]
+            targets = _targets(_verb_prefix(instruction), act, scope)
+            if len(targets) == 1:
+                return [_op(targets[0], "replace", source, text=content)]
+            return _plural_replace(targets, content, source)
         raise _Unparsable("new text given, but no known formula")
     return _word_ops(instruction, act, scope, source)
 
@@ -284,6 +289,18 @@ def _split_units(content: str, kind: UnitKind, values: list[str]) -> list[str]:
         raise _Unparsable(f"new text does not start with {written(kind, values[0])}")
     ends = [*starts[1:], len(content)]
     return [content[s:e].strip() for s, e in zip(starts, ends, strict=True)]
+
+
+def _plural_replace(targets: list[ProvisionId], content: str, source: AmendmentSource) -> list[AmendmentOp]:
+    """`literele a) și b) vor avea următorul cuprins: „a) ...” „b) ...”`: new text cut at each marker."""
+    parents = {t.parent for t in targets}
+    kinds = {t.leaf.kind for t in targets}
+    if len(parents) != 1 or len(kinds) != 1:
+        raise _Unparsable("one unit expected, several named")
+    kind = kinds.pop()
+    joined = _QUOTE_BOUNDARY_RE.sub("\n", content)
+    texts = _split_units(joined, kind, [t.leaf.value for t in targets])
+    return [_op(t, "replace", source, text=text) for t, text in zip(targets, texts, strict=True)]
 
 
 def _target(instruction: str, act: str, scope: ProvisionId | None) -> ProvisionId:

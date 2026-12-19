@@ -371,3 +371,133 @@ def test_clauses_under_an_unreadable_heading_are_all_unparsed() -> None:
     assert result.ops == []
     assert len(result.unparsed) == 2
     assert all(u.reason.startswith("heading of the point not read: ") for u in result.unparsed)
+
+
+CP_INTRO = "Art. I. \u2013 Codul penal al Republicii Moldova nr. 985/2002 se modifică după cum urmează:\n"
+
+
+def test_point_starting_with_any_capitalised_word_is_split() -> None:
+    """Bill 104/2026: point 3 starts with "Codul", so main merged points 3 to 7 into point 2."""
+    text = (
+        CP_INTRO + "1. Articolul 209 va avea următorul cuprins:\n"
+        "„Articolul 209. Atragerea minorilor la consumul ilegal de droguri\n"
+        "se pedepsesc cu închisoare de la 7 la 10 ani”.\n"
+        "2. Codul se completează cu articolul 216¹ cu următorul cuprins:\n"
+        "„Articolul 216¹. Încălcarea măsurilor de restricție\n"
+        "(1) Text.”\n"
+        "3. Articolul 248:\n"
+        "alineatul (7) va avea următorul cuprins:\n"
+        "„(7) Text nou.”;\n"
+        "articolul se completează cu alineatul (8) cu următorul cuprins:\n"
+        "„(8) Alt text.”\n"
+    )
+    result = parse(text, ParseContext(source_act="proiect-2026-104"))
+    assert result.unparsed == []
+    assert [(o.source.unit, o.op, o.target) for o in result.ops] == [
+        ("art. I pct. 1", "replace", "md/cp/art-209"),
+        ("art. I pct. 2", "insert", "md/cp/art-216-1"),
+        ("art. I pct. 3", "replace", "md/cp/art-248/alin-7"),
+        ("art. I pct. 3", "insert", "md/cp/art-248/alin-8"),
+    ]
+
+
+def test_numbered_definitions_inside_quoted_text_are_not_points() -> None:
+    """Bill 399/2026: numbered definitions inside a quoted article are part of its text."""
+    text = (
+        "Art. V. \u2013 Legea nr. 270/2018 privind sistemul unitar de salarizare"
+        " se modifică după cum urmează:\n"
+        "1. La articolul 1, alineatul (2) se abrogă.\n"
+        "2. Articolul 4 va avea următorul cuprins:\n"
+        "„Articolul 4. Noțiuni principale\n"
+        "1. clasă de salarizare \u2013 nivelul de poziționare a funcției;\n"
+        "3. drepturi salariale \u2013 retribuțiile bănești;\n"
+        "4. Funcție vacantă \u2013 funcție liberă, fără titular.”\n"
+        "3. Legea se completează cu articolul 10¹ cu următorul cuprins:\n"
+        "„Articolul 10¹. Limitarea sporului pentru performanță\n"
+        "Suma anuală a drepturilor nu poate depăși limita.”\n"
+    )
+    result = parse(text, ParseContext(source_act="proiect-2026-399"))
+    assert result.unparsed == []
+    assert [(o.source.unit, o.op, o.target) for o in result.ops] == [
+        ("art. V pct. 1", "repeal", "md/lege-2018-270/art-1/alin-2"),
+        ("art. V pct. 2", "replace", "md/lege-2018-270/art-4"),
+        ("art. V pct. 3", "insert", "md/lege-2018-270/art-10-1"),
+    ]
+    assert "4. Funcție vacantă" in result.ops[1].text
+
+
+def test_plural_replace_is_cut_at_each_unit() -> None:
+    """Bill 461/2026 point: `literele a) și b) vor avea următorul cuprins: „a) ...” „b) ...”`."""
+    text = (
+        "La articolul 17: literele a) și b) vor avea următorul cuprins:\n"
+        "„a) transportarea militarilor încorporați în serviciul militar în termen;”\n"
+        "„b) transportarea la locul de trai a militarilor eliberați din serviciu;”."
+    )
+    result = parse(text, CP)
+    assert [(o.op, o.target, o.text) for o in result.ops] == [
+        (
+            "replace",
+            "md/cp/art-17/lit-a",
+            "a) transportarea militarilor încorporați în serviciul militar în termen;",
+        ),
+        (
+            "replace",
+            "md/cp/art-17/lit-b",
+            "b) transportarea la locul de trai a militarilor eliberați din serviciu;",
+        ),
+    ]
+
+
+def test_plural_replace_of_articles() -> None:
+    text = (
+        "Articolele 218 și 219 vor avea următorul cuprins:\n"
+        "„Articolul 218. Prescrierea ilegală a medicamentelor\n(1) Text unu.\n"
+        "Articolul 219. Organizarea ori întreținerea speluncilor\n(1) Text doi.”"
+    )
+    result = parse(text, CP)
+    assert [(o.op, o.target) for o in result.ops] == [
+        ("replace", "md/cp/art-218"),
+        ("replace", "md/cp/art-219"),
+    ]
+    assert result.ops[1].text.startswith("Articolul 219. Organizarea")
+
+
+def test_words_introduced_after_words() -> None:
+    """Bill 235/2026: `după cuvântul „Salariul” se introduce cuvântul „mediu”`."""
+    result = parse(
+        "La articolul 6 alineatul (2), după cuvântul „Salariul” se introduce cuvântul „mediu”;", CP
+    )
+    assert [(o.op, o.target, o.find, o.text) for o in result.ops] == [
+        ("substitute", "md/cp/art-6/alin-2", "Salariul", "Salariul mediu")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "find"),
+    [
+        (
+            "La articolul 3 litera c), cuvintele ,,și a amestecurilor” se exclud;",
+            "și a amestecurilor",
+        ),  # bill 297
+        (
+            "La articolul 3 litera c), cuvintele ”și a amestecurilor” se exclud;",
+            "și a amestecurilor",
+        ),  # bill 315
+    ],
+)
+def test_odd_opening_quotes_are_read(text: str, find: str) -> None:
+    result = parse(text, CP)
+    assert [(o.op, o.target, o.find) for o in result.ops] == [("delete_words", "md/cp/art-3/lit-c", find)]
+
+
+def test_law_named_with_its_title_before_the_number() -> None:
+    """Bill 251/2026 Art. III: the act is Law 213/2022, not Law 86/2014 cited inside the new text."""
+    text = (
+        "Art. III. \u2013 Articolul 9 din Legea zootehniei nr. 213/2022"
+        " (Monitorul Oficial al Republicii Moldova,"
+        " 2022, nr. 267-273, art. 556), cu modificările ulterioare, se completează cu alineatul (3)"
+        " cu următorul cuprins:\n"
+        "„(3) Evaluarea se face potrivit Legii nr. 86/2014 privind evaluarea impactului asupra mediului.”\n"
+    )
+    result = parse(text, ParseContext(source_act="proiect-2026-251"))
+    assert [(o.op, o.target) for o in result.ops] == [("insert", "md/lege-2022-213/art-9/alin-3")]
