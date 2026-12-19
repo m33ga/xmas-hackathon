@@ -9,6 +9,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from dotenv import load_dotenv
+from pydantic_ai.exceptions import ModelRetry
 from pydantic_ai.mcp import MCPToolset
 
 from coliziune.contracts import AmendmentOp, ChangeSet, SearchHit
@@ -76,9 +77,14 @@ async def retrieve(
     try:
         for query in queries(change_set):
             for tool in SEARCH_TOOLS:
-                raw = await toolset.direct_call_tool(
-                    tool, {"query": query, "as_of": as_of, "limit": per_query}
-                )
+                try:
+                    raw = await toolset.direct_call_tool(
+                        tool, {"query": query, "as_of": as_of, "limit": per_query}
+                    )
+                except ModelRetry as error:  # the tool answered with an error, e.g. no embedding server
+                    raise ToolServerUnavailable(
+                        f"the tool server could not run {tool} ({error.message}); rag needs both searches"
+                    ) from error
                 result_lists.append(parse_hits(raw))
     finally:
         await toolset.__aexit__(None, None, None)

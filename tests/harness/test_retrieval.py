@@ -3,9 +3,12 @@ import json
 from pathlib import Path
 
 import pytest
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from pydantic_ai.mcp import MCPToolset
 
 from coliziune.contracts import ChangeSet, SearchHit
+from coliziune.harness.errors import ToolServerUnavailable
 from coliziune.harness.prompts import change_set_prompt
 from coliziune.harness.retrieval import fuse, parse_hits, queries, retrieve
 from tests.harness.sample_tools import server
@@ -55,3 +58,22 @@ def test_prompt_lists_context_with_version_ids_to_cite():
     hits = asyncio.run(retrieve(MCPToolset(server), CHANGE_SET, limit=2))
     prompt = change_set_prompt(CHANGE_SET, hits)
     assert "[md/cp/art-324/alin-1@2009-04-14] art. 324 alin. (1) Codul penal Coruperea pasivă:" in prompt
+
+
+def test_retrieve_reports_a_search_tool_that_fails():
+    """A search tool that answers with an error (e.g. no embedding server) ends the review as a service
+    to start, with the tool's reason, instead of crashing with a traceback."""
+    failing = MCPServer("failing-search")
+
+    @failing.tool()
+    def search_text(query: str, as_of: str | None = None, act: str | None = None, limit: int = 10) -> list:
+        return []
+
+    @failing.tool()
+    def search_semantic(
+        query: str, as_of: str | None = None, act: str | None = None, limit: int = 10
+    ) -> list:
+        raise ToolError("semantic search unavailable: embedding server unreachable")
+
+    with pytest.raises(ToolServerUnavailable, match=r"search_semantic.*embedding server unreachable"):
+        asyncio.run(retrieve(MCPToolset(failing), CHANGE_SET))
