@@ -71,5 +71,5 @@ Each entry is `{"tool", "arguments", "result"}`, or `{"tool", "arguments", "erro
 **What to expect.**
 
 - `manual-cp-326-penalty-cut.json`: the 2009 text of art. 326 alin. (1), cited by alin. (3). `run_checks` finds nothing: the 2009 maximum is 3 years and the fixture sets 5, so the offence stays "mai puțin gravă".
-- `manual-cp-broken-reference.json`: the new alin. (4) is not in the corpus yet, so `get_provision` gives "no provision ... in the corpus". `who_cites` still answers with the citations of art. 326 as a whole, and there are none in the 2009 code. Art. 326 itself is recorded with its three alineate.
-- `bill-363-2026.json`: art. 190¹ and art. 284 are not in the corpus fixture, so every lookup is an error. Only the searches return hits.
+- `manual-cp-broken-reference.json`: the new alin. (4) is not in the corpus yet, so `get_provision` gives "no provision ... in the corpus". `who_cites` still answers with the citations of art. 326 as a whole, and there are none in the 2009 code. Art. 326 itself is recorded with its three alineate. `run_checks` reports both broken references, alin. (7) and art. 190².
+- `bill-363-2026.json`: art. 190¹ and art. 284 are not in the corpus fixture, so every lookup is an error, and only the searches return hits. For the same reason, `run_checks` reports the citations of art. 284 alin. (1) and (2) as broken. Against the real Criminal Code it reports nothing.

@@ -488,7 +488,44 @@
       "arguments": {
         "change_set_id": "bill-363-2026"
       },
-      "result": []
+      "result": [
+        {
+          "kind": "broken_reference",
+          "severity": "high",
+          "title": "Trimitere la o prevedere care nu există",
+          "explanation": "Textul nou trimite la „alin.(1), (2)”, adică la art. 284 alin. (1), care nu există în versiunea în vigoare la 2026-12-19 și nu este introdusă de modificare.",
+          "target": "md/cp/art-284/alin-3",
+          "citations": [],
+          "source": "check"
+        },
+        {
+          "kind": "broken_reference",
+          "severity": "high",
+          "title": "Trimitere la o prevedere care nu există",
+          "explanation": "Textul nou trimite la „alin.(1), (2)”, adică la art. 284 alin. (2), care nu există în versiunea în vigoare la 2026-12-19 și nu este introdusă de modificare.",
+          "target": "md/cp/art-284/alin-3",
+          "citations": [],
+          "source": "check"
+        },
+        {
+          "kind": "broken_reference",
+          "severity": "high",
+          "title": "Trimitere la o prevedere care nu există",
+          "explanation": "Textul nou trimite la „alin. (1), (2)”, adică la art. 284 alin. (1), care nu există în versiunea în vigoare la 2026-12-19 și nu este introdusă de modificare.",
+          "target": "md/cp/art-284/alin-4",
+          "citations": [],
+          "source": "check"
+        },
+        {
+          "kind": "broken_reference",
+          "severity": "high",
+          "title": "Trimitere la o prevedere care nu există",
+          "explanation": "Textul nou trimite la „alin. (1), (2)”, adică la art. 284 alin. (2), care nu există în versiunea în vigoare la 2026-12-19 și nu este introdusă de modificare.",
+          "target": "md/cp/art-284/alin-4",
+          "citations": [],
+          "source": "check"
+        }
+      ]
     }
   ]
 }

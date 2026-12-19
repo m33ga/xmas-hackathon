@@ -48,7 +48,7 @@ docs/                     # System design
 - `db` depends only on `contracts`.
 - Every other module may depend on `contracts` and `db`.
 - `corpus` may call `amendments` (the parser is a pure function). `bills` may call `amendments`.
-- `tools` reads the database; it does not import `corpus` or `bills`.
+- `tools` reads the database; it does not import `corpus` or `bills`. It may call `amendments` (a pure parser) to read citations in new text, as `corpus` does.
 - `harness` talks to `tools` only through MCP. It never imports `coliziune.tools`. This keeps the tools usable by any MCP client and keeps the harness honest about what a model can see.
 - `api` and `ops` may import `harness`.
 - `bench` may import `harness` and `contracts`; it never imports `tools` (it measures through the harness).

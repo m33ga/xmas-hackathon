@@ -149,7 +149,28 @@
       "arguments": {
         "change_set_id": "manual-9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c62"
       },
-      "result": []
+      "result": [
+        {
+          "kind": "broken_reference",
+          "severity": "high",
+          "title": "Trimitere la o prevedere care nu există",
+          "explanation": "Textul nou trimite la „alin. (7)”, adică la art. 326 alin. (7), care nu există în versiunea în vigoare la 2026-12-19 și nu este introdusă de modificare. În vigoare este doar art. 326.",
+          "target": "md/cp/art-326/alin-4",
+          "citations": [
+            "md/cp/art-326@2009-04-14"
+          ],
+          "source": "check"
+        },
+        {
+          "kind": "broken_reference",
+          "severity": "high",
+          "title": "Trimitere la o prevedere care nu există",
+          "explanation": "Textul nou trimite la „art. 190²”, adică la art. 190^2, care nu există în versiunea în vigoare la 2026-12-19 și nu este introdusă de modificare.",
+          "target": "md/cp/art-326/alin-4",
+          "citations": [],
+          "source": "check"
+        }
+      ]
     }
   ]
 }
