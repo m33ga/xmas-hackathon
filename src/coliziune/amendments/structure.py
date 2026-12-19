@@ -28,6 +28,7 @@ _CLAUSE_START_RE = re.compile(
     r")",
     re.IGNORECASE,
 )
+_NUMBERED_LINE_RE = re.compile(r"(\d+)\.[ \t]+(?=\S)")
 _CLAUSE_END = (";", ".", ":", "”", "”;", "”.")
 _AWAITS_CONTENT_RE = re.compile(r"(?:cuprins|conținut)\s*:\s*$")
 
@@ -77,13 +78,28 @@ def _article(roman: str | None, body: str) -> Article:
 
 
 def _split_points(body: str) -> list[tuple[int, int, str]]:
-    """Numbered points `1.`, `2.`, ... in sequence; a number out of sequence is part of the text."""
+    """Numbered points `1.`, `2.`, ... in sequence; a number out of sequence is part of the text.
+
+    A line `N. Text` starts point N when N is the next number and either it is outside quoted new text
+    and starts with a capital letter (`10. Legea se completează ...`), or it starts with a known
+    instruction word (`13. Articolul 176¹:`), which also gets past a quote that a draft never closed.
+    Numbered lines inside quoted new text, such as definitions `3. drepturi salariale - ...`, are not points.
+    """
     starts: list[tuple[int, int, int]] = []
     expected = 1
-    for match in re.finditer(rf"^(\d+)\.\s+(?={_POINT_START})", body, re.MULTILINE | re.IGNORECASE):
-        if int(match[1]) == expected:
-            starts.append((expected, match.start(), match.end()))
-            expected += 1
+    depth = 0
+    offset = 0
+    for line in body.splitlines(keepends=True):
+        match = _NUMBERED_LINE_RE.match(line)
+        if match is not None and int(match[1]) == expected:
+            first = line[match.end() : match.end() + 1]
+            known = re.match(_POINT_START, line[match.end() :], re.IGNORECASE) is not None
+            if known or (depth == 0 and first.isupper()):
+                starts.append((expected, offset, offset + match.end()))
+                expected += 1
+                depth = 0
+        depth = max(0, depth + line.count("„") - line.count("”"))
+        offset += len(line)
     if not starts:
         return []
     ends = [start for _, start, _ in starts[1:]] + [len(body)]

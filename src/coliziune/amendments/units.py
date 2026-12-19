@@ -127,7 +127,12 @@ _CODE_NAMES: list[tuple[re.Pattern[str], str]] = sorted(
     ),
     key=lambda pair: -len(pair[0].pattern),
 )
-_LAW_RE = re.compile(r"\bLeg(?:ea|ii)\s+(?:nr\.\s*)?(\d+)\s*/\s*(\d{4})", re.IGNORECASE)
+_LAW_RE = re.compile(
+    r"\bLeg(?:ea|ii)\b(?:(?!\b(?:se|va|vor)\b)[^;:„”\n]){0,250}?\bnr\.\s*(\d+)\s*/\s*(\d{4})"
+    r"|\bLeg(?:ea|ii)\s+(\d+)\s*/\s*(\d{4})",
+    re.IGNORECASE,
+)
+"""`Legea nr. 100/2017`, `Legea 121/2007`, or with its title first: `Legea apiculturii nr. 70/2006`."""
 _OTHER_CODE_RE = re.compile(r"\bCod(?:ul|ului)\s+[a-zăâîșț ]+?(?=\s+(?:al|din|nr\.)|[,(])", re.IGNORECASE)
 
 
@@ -138,7 +143,8 @@ def find_act(text: str) -> str | None:
         if match := pattern.search(text):
             found.append((match.start(), code))
     if match := _LAW_RE.search(text):
-        found.append((match.start(), numbered_act_id("lege", int(match[2]), match[1])))
+        number, year = (match[1], match[2]) if match[1] else (match[3], match[4])
+        found.append((match.start(), numbered_act_id("lege", int(year), number)))
     return min(found)[1] if found else None
 
 
