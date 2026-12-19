@@ -22,13 +22,15 @@ uv run coliziune reviews run --change-set tests/harness/change_set.json --model 
 
 With LM Studio running, use a model id from `config/models.yaml` instead.
 
-Rag and harness modes also need the MCP tool server at `TOOLS_URL`. Until the real one exists, a sample server over a few Criminal Code provisions stands in (search, `get_provision`, `who_cites`, `run_checks`):
+Rag and harness modes also need the MCP tool server at `TOOLS_URL`. Until the tools read Postgres, `coliziune tools serve --fake` serves the corpus fixture from memory: art. 16, 60, 95, 97 and 326 of the Criminal Code. It offers `get_provision`, `who_cites`, `search_text` and `search_semantic`. `run_checks` is not there yet, and the harness skips it meanwhile:
 
 ```
-uv run python tests/harness/sample_tools.py --http 8765
-uv run coliziune reviews run --change-set tests/harness/change_set.json --model fake-native --mode rag
-uv run coliziune reviews run --change-set tests/harness/change_set.json --model fake-structured --mode harness --tool-budget 4
+uv run coliziune tools serve --fake --http 8765
+uv run coliziune reviews run --change-set tests/fixtures/changesets/manual-cp-326-penalty-cut.json --model fake-native --mode rag
+uv run coliziune reviews run --change-set tests/fixtures/changesets/manual-cp-326-penalty-cut.json --model fake-structured --mode harness --tool-budget 4
 ```
+
+`tests/harness/sample_tools.py` is the smaller stand-in the harness tests use. It also has a `run_checks`.
 
 Stored change sets are reviewed through the queue: `coliziune reviews queue <id>` adds a review (manual proposals first), `coliziune reviews queue-bills` adds the bills not yet reviewed, and `coliziune reviews run-queue` runs them one at a time. If the model or tool server is down, the review stays queued and the command exits 1.
 
