@@ -144,7 +144,19 @@
       "arguments": {
         "change_set_id": "manual-5b1c2f3a-8d4e-4c6b-9a7f-0e1d2c3b4a51"
       },
-      "result": []
+      "result": [
+        {
+          "kind": "removed_safeguard",
+          "severity": "high",
+          "title": "Se elimină forma vinovăției",
+          "explanation": "Textul nou nu mai conține „intenționat”, „în scopul”, formulare care limitează răspunderea penală la faptele săvârșite cu această formă de vinovăție sau cu acest scop. Verificați dacă eliminarea este intenționată.",
+          "target": "md/cp/art-326/alin-1",
+          "citations": [
+            "md/cp/art-326/alin-1@2009-04-14"
+          ],
+          "source": "check"
+        }
+      ]
     }
   ]
 }
