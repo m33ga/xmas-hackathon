@@ -1,5 +1,14 @@
 # Coliziune
 
-Coliziune is a review workflow for draft laws in the Parliament of the Republic of Moldova that brings the rigour of code review to legislation, in plain language. An author proposes changes to one or more laws and sees every addition and deletion against the text in force. Automatic checks then score each proposal for legal risk and for alignment with a target set of European Union acts, explaining every finding. The lead committee reviews, comments and supports a specific draft, and support given on an earlier draft is marked as outdated. A proposal reaches the final plenary vote only when the checks pass and the committee majority is in place. Each adopted change becomes a new numbered version of the law, so anyone can read a law as it stood on any date and see which proposal introduced each paragraph.
+Coliziune reviews draft laws for the Parliament of the Republic of Moldova with a small open model running on local hardware. Every day it reads the Monitorul Oficial and the Parliament portal, rebuilds the laws in force with their full version history, and turns each new bill into a set of changes against the text in force. A harness gives any open model tools to look up the exact provisions it needs, so each finding cites the law it relies on, whichever model runs it. Members keep filing bills as they do today; reviews appear the next day for authors, committees and the public. A benchmark measures how much the harness improves each model and how close small local models come to much larger ones.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow.
+## Documentation
+
+| Document | Covers |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | System view and key decisions |
+| [docs/data-pipeline.md](docs/data-pipeline.md) | Official sources and ingestion |
+| [docs/contracts.md](docs/contracts.md) | Interfaces between parts |
+| [docs/workstreams.md](docs/workstreams.md) | The five parts of the work and their owners |
+| [.ai-factory/ROADMAP.md](.ai-factory/ROADMAP.md) | Milestones |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Development workflow |
