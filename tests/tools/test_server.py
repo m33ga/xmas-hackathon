@@ -12,7 +12,16 @@ from pydantic_ai.mcp import MCPToolset
 from typer.testing import CliRunner
 
 from coliziune.cli import app
-from coliziune.contracts import ChangeSet, CitingHit, ProvisionVersion, ProvisionView
+from coliziune.contracts import (
+    ActSummary,
+    ArticleView,
+    ChangeSet,
+    CitingHit,
+    DefinitionHit,
+    HistoryEntry,
+    ProvisionVersion,
+    ProvisionView,
+)
 from coliziune.harness.retrieval import parse_hits, retrieve
 from coliziune.tools.errors import SearchUnavailable
 from coliziune.tools.server import build_server, fake_server
@@ -28,6 +37,10 @@ TOOLS = {
     "get_change_set",
     "apply_change_set",
     "run_checks",
+    "get_article",
+    "get_history",
+    "get_definitions",
+    "list_acts",
 }
 PENALTY_CUT = ROOT / "tests" / "fixtures" / "changesets" / "manual-cp-326-penalty-cut.json"
 
@@ -145,6 +158,18 @@ def test_change_set_tools_over_mcp(server: MCPServer):
 def test_unknown_change_set_reaches_the_model(server: MCPServer):
     with pytest.raises(ModelRetry, match="no change set manual-x"):
         call(server, "run_checks", {"change_set_id": "manual-x"})
+
+
+def test_lookup_tools_over_mcp(server: MCPServer):
+    article = call(server, "get_article", {"act": "cp", "article": "16"})
+    history = call(server, "get_history", {"id": "md/cp/art-16/alin-2"})
+    defined = call(server, "get_definitions", {"term": "infracțiuni ușoare"})
+    acts = call(server, "list_acts", {})
+
+    assert ArticleView.model_validate(article).children[1].id == "md/cp/art-16/alin-2"
+    assert [HistoryEntry.model_validate(e).version for e in history] == ["md/cp/art-16/alin-2@2009-04-14"]
+    assert [DefinitionHit.model_validate(d).id for d in defined] == ["md/cp/art-16/alin-2"]
+    assert [ActSummary.model_validate(a).id for a in acts] == ["cp"]
 
 
 class NoEmbeddingsStore(MemoryStore):

@@ -17,15 +17,19 @@ from pydantic import ValidationError
 
 from coliziune.contracts import (
     DEFAULT_MAX_CHARS,
+    ActSummary,
     ApplyResult,
+    ArticleView,
     ChangeSet,
     CitingHit,
+    DefinitionHit,
     Finding,
+    HistoryEntry,
     ProvisionView,
     SearchHit,
 )
 from coliziune.embeddings import Embedder
-from coliziune.tools import changes, citing, lookup, search
+from coliziune.tools import changes, citing, definitions, lookup, search
 from coliziune.tools.checks.run import run_checks as checks_on
 from coliziune.tools.errors import ChangeSetNotFound, ProvisionNotFound, SearchUnavailable
 from coliziune.tools.postgres import PostgresStore
@@ -56,6 +60,36 @@ def build_server(store: Store, name: str = SERVER_NAME) -> MCPServer:
         """The text of one provision in force on `as_of`, with the ids of the units inside it."""
         with _tool_errors():
             return lookup.get_provision(store, id, as_of, max_chars)
+
+    @server.tool()
+    def get_article(
+        act: str, article: str, as_of: date | None = None, max_chars: int = DEFAULT_MAX_CHARS
+    ) -> ArticleView:
+        """A whole article in force on `as_of` with every unit inside it, for example act "cp", article
+        "326" or "106¹". Each unit's text is cut to `max_chars`."""
+        with _tool_errors():
+            return lookup.get_article(store, act, article, as_of, max_chars)
+
+    @server.tool()
+    def get_history(id: str, max_chars: int = DEFAULT_MAX_CHARS) -> list[HistoryEntry]:
+        """Every version of a provision, oldest first, with the act that amended it."""
+        with _tool_errors():
+            return lookup.get_history(store, id, max_chars)
+
+    @server.tool()
+    def get_definitions(
+        term: str, act: str | None = None, as_of: date | None = None, limit: int = definitions.DEFAULT_LIMIT
+    ) -> list[DefinitionHit]:
+        """The provisions that define a term ("Prin X se înțelege ...", "X se consideră ..."), closest
+        terms first. Other forms of the words match: "persoanei publice" finds "persoană publică"."""
+        with _tool_errors():
+            return definitions.get_definitions(store, term, act, as_of, limit)
+
+    @server.tool()
+    def list_acts(kind: str | None = None) -> list[ActSummary]:
+        """The corpus map: every act (or every act of one kind, such as "code") and its provisions."""
+        with _tool_errors():
+            return lookup.list_acts(store, kind)
 
     @server.tool()
     def who_cites(id: str, as_of: date | None = None, limit: int = citing.DEFAULT_LIMIT) -> list[CitingHit]:
