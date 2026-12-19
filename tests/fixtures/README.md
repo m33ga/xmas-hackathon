@@ -61,6 +61,8 @@ What the MCP tool server answers for each change set above, served over the corp
 - `get_provision` on each target, and on the unit an insert goes into;
 - `who_cites` on each target;
 - `search_text` and `search_semantic` (limit 5) with the queries the harness builds in rag mode.
+- `apply_change_set` on each target;
+- `run_checks` on the change set.
 
 Each entry is `{"tool", "arguments", "result"}`, or `{"tool", "arguments", "error"}` with the message the model would read.
 
@@ -68,6 +70,6 @@ Each entry is `{"tool", "arguments", "result"}`, or `{"tool", "arguments", "erro
 
 **What to expect.**
 
-- `manual-cp-326-penalty-cut.json`: the 2009 text of art. 326 alin. (1), cited by alin. (3).
+- `manual-cp-326-penalty-cut.json`: the 2009 text of art. 326 alin. (1), cited by alin. (3). `run_checks` finds nothing: the 2009 maximum is 3 years and the fixture sets 5, so the offence stays "mai puțin gravă".
 - `manual-cp-broken-reference.json`: the new alin. (4) is not in the corpus yet, so `get_provision` gives "no provision ... in the corpus". `who_cites` still answers with the citations of art. 326 as a whole, and there are none in the 2009 code. Art. 326 itself is recorded with its three alineate.
 - `bill-363-2026.json`: art. 190¹ and art. 284 are not in the corpus fixture, so every lookup is an error. Only the searches return hits.
