@@ -3,6 +3,9 @@
 # No historic backfill: the corpus starts from the 2009 republication and replays the amending laws that
 # are stored; from here on the daily gazette step fetches every new issue.
 steps:
+  - name: migrate
+    # New migrations from a `git pull` apply before any step reads the tables.
+    run: db migrate
   - name: gazette-base
     # The issue holding the Criminal Code republication the corpus starts from (MO 72-74/2009).
     run: gazette sync --since 2009-04-14 --until 2009-04-14

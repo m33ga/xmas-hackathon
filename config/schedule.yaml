@@ -4,7 +4,11 @@
 # A fresh machine runs `coliziune ops bootstrap` once first (config/bootstrap.yaml): the gazette sync below
 # only looks two weeks back from the newest stored issue, so it never fetches the years before.
 steps:
+  - name: migrate
+    # New migrations from a `git pull` apply before any step reads the tables.
+    run: db migrate
   - name: gazette
+    needs: [migrate]
     run: gazette sync
   - name: corpus
     # The base text (MO 72-74/2009), then every stored amending law replayed in order (consolidation).
