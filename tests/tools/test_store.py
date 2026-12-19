@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 
 from coliziune.contracts import ProvisionVersion
-from coliziune.tools.store import MemoryStore, Provision
+from coliziune.tools.store import MemoryStore, Provision, enclosing_ids
 from tests.tools.examples import BASE, TODAY, fixture_store
 
 
@@ -67,6 +67,20 @@ def test_children_skip_units_repealed_before_2009(store: MemoryStore):
 
 def test_children_of_a_leaf_are_empty(store: MemoryStore):
     assert store.children("md/cp/art-60/alin-1/lit-a") == []
+
+
+def test_enclosing_ids_innermost_first():
+    assert enclosing_ids("md/cp/art-60/alin-1/lit-c") == [
+        "md/cp/art-60/alin-1/lit-c",
+        "md/cp/art-60/alin-1",
+        "md/cp/art-60",
+    ]
+
+
+def test_references_around_include_the_article_and_the_units_inside(store: MemoryStore):
+    targets = {r.to_provision for r in store.references_around("md/cp/art-60/alin-1")}
+
+    assert targets == {"md/cp/art-60/alin-1", "md/cp/art-60"}
 
 
 def two_versions() -> MemoryStore:

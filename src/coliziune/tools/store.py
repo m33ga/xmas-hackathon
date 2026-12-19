@@ -12,7 +12,7 @@ from datetime import date
 from pathlib import Path
 from typing import Protocol
 
-from coliziune.contracts import ProvisionVersion
+from coliziune.contracts import ProvisionId, ProvisionVersion
 
 FIXTURE_CORPUS = Path("tests/fixtures/corpus/cp-sample.sql")
 """The WS1 corpus fixture, relative to the repository root."""
@@ -73,6 +73,14 @@ class Store(Protocol):
         """The units directly inside a provision, in the order of the law."""
         ...
 
+    def references_around(self, provision_id: str) -> list[Reference]:
+        """References whose target is the provision, a unit around it or a unit inside it.
+
+        For `md/cp/art-60/alin-1` that is a citation of art. 60 alin. (1), of art. 60 as a whole, and of
+        art. 60 alin. (1) lit. c): a change to alin. (1) may affect each of them.
+        """
+        ...
+
 
 @dataclass
 class MemoryStore:
@@ -105,6 +113,22 @@ class MemoryStore:
         """The units directly inside a provision, in the order of the law."""
         inside = [p for p in self.provisions.values() if p.parent_id == provision_id]
         return sorted(inside, key=lambda p: p.ordinal)
+
+    def references_around(self, provision_id: str) -> list[Reference]:
+        """References whose target is the provision, a unit around it or a unit inside it."""
+        around = set(enclosing_ids(provision_id))
+        prefix = provision_id + "/"
+        return [r for r in self.references if r.to_provision in around or r.to_provision.startswith(prefix)]
+
+
+def enclosing_ids(provision_id: str) -> list[str]:
+    """The provision and every unit around it, innermost first: `md/cp/art-60/alin-1`, `md/cp/art-60`."""
+    ids = []
+    current: ProvisionId | None = ProvisionId.parse(provision_id)
+    while current is not None:
+        ids.append(str(current))
+        current = current.parent
+    return ids
 
 
 def load_sql_fixture(path: Path = FIXTURE_CORPUS) -> MemoryStore:
