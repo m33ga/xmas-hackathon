@@ -24,6 +24,8 @@ All three were checked on 19 December 2026.
 
 - Issue page: `GET /ro/monitor/{issueId}`. Issue ids are not chronological.
 - Search: `GET /ro/search?keywords=&min=&max=&from=dd.mm.yyyy&to=dd.mm.yyyy` lists issues and their contents (act titles with number and date). Coverage reaches at least 2009.
+- Search pages: 8 issues a page, newest first; `&page=N` gives the next ones and an empty page ends the list. Each result shows the issue number, date, an access label ("Acces limitat" even for issues whose PDF downloads freely) and the contents grouped by part and issuer. Older issues write the contents as `<p>` lines, newer ones as `<div>` and `<h3>`.
+- Parts: newer issues also have one PDF per part (`/part/1` ... `/part/3`, plus `/part/contents`); parts not published are greyed out without a link. Part I holds laws, Parliament decisions and decrees, so `gazette sync` keeps Part I when it exists and the whole issue otherwise (older issues have one file).
 - PDF viewer: `GET /ro/monitorul/view/pdf/{issueId}[/part/{n}]`. The page script holds the file name (`startDocument`) and folder (`subfolder=<Month><Year>`, the upload month, not the issue date).
 - PDF file: `GET /flow/services/view.php?doc={file}&format=pdf&subfolder={folder}/`.
 - Text: the PDFs carry a text layer back to 2009, so no OCR is needed. `pdftotext -enc UTF-8` keeps the diacritics. Older issues are typeset in two columns: plain extraction drops or reorders lines, so extraction must be column-aware.
