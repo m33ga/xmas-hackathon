@@ -15,7 +15,7 @@ from pydantic import ValidationError
 
 from coliziune.contracts import DEFAULT_MAX_CHARS, CitingHit, ProvisionView, SearchHit
 from coliziune.tools import citing, lookup, search
-from coliziune.tools.errors import ProvisionNotFound
+from coliziune.tools.errors import ProvisionNotFound, SearchUnavailable
 from coliziune.tools.store import FIXTURE_CORPUS_PATH, Store, load_sql_fixture
 
 SERVER_NAME = "coliziune-tools"
@@ -73,7 +73,7 @@ def fake_server(corpus: Path = FIXTURE_CORPUS_PATH) -> MCPServer:
 
 @contextmanager
 def _tool_errors() -> Iterator[None]:
-    """Turn the errors a caller can fix into tool errors, so the model reads their message.
+    """Turn the errors a caller can fix or should know about into tool errors, so the model reads them.
 
     A `ValidationError` is a `ValueError` too, but here it means the server built a result that breaks a
     contract, from bad corpus data: that is a crash, logged with its traceback, not the caller's mistake.
@@ -82,5 +82,5 @@ def _tool_errors() -> Iterator[None]:
         yield
     except ValidationError:
         raise
-    except (ProvisionNotFound, ValueError) as error:
+    except (ProvisionNotFound, SearchUnavailable, ValueError) as error:
         raise ToolError(str(error)) from error
