@@ -6,6 +6,7 @@ from pathlib import Path
 import httpx
 from dotenv import load_dotenv
 from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.profiles import ModelProfile
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.settings import ModelSettings
 
@@ -52,4 +53,7 @@ def build_model(entry: ModelEntry) -> OpenAIChatModel:
     """An OpenAI-compatible chat model for one registry entry. No code path depends on the model's name."""
     provider = OpenAIProvider(base_url=entry.endpoint, api_key=_LOCAL_API_KEY)
     settings = ModelSettings(temperature=entry.temperature, max_tokens=MAX_OUTPUT_TOKENS)
-    return OpenAIChatModel(entry.model, provider=provider, settings=settings)
+    # Prompted JSON goes without `response_format`: LM Studio refuses OpenAI's `json_object` with HTTP 400,
+    # and the answer is validated against the schema anyway.
+    profile = ModelProfile(supports_json_object_output=False)
+    return OpenAIChatModel(entry.model, provider=provider, settings=settings, profile=profile)

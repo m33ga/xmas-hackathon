@@ -7,6 +7,7 @@ The server is stateless: it picks its answer from the conversation in each reque
   A tool turn the request cannot take (no tools on offer) is skipped for the next review.
 - Native tool calling: a tool turn becomes an OpenAI tool call; a review becomes a call to `final_result`
   when the request offers it.
+- Like LM Studio, a request for `response_format` `json_object` gets HTTP 400.
 - Structured mode: answers are JSON text. When the system prompt asks for an `Action` (harness mode),
   turns are wrapped as {"action": "call", ...} or {"action": "finish", "review": ...}.
 - Without a script it reports one low finding on the first changed provision. When tools are on offer, it
@@ -27,6 +28,8 @@ MODEL_NAME = "coliziune-fake"
 _PROVISION_RE = re.compile(r"md/[a-z0-9-]+(?:/(?:art|alin|lit|pct)-[a-z0-9-]+)+")
 _VERSION_RE = re.compile(_PROVISION_RE.pattern + r"@\d{4}-\d{2}-\d{2}")
 _ACTION_SCHEMA = '"title": "Action"'
+RESPONSE_FORMATS = {"text", "json_schema"}
+"""Like LM Studio, which refuses the OpenAI `json_object` format with HTTP 400."""
 
 Script = dict[str, Any] | list[dict[str, Any]]
 
@@ -147,6 +150,10 @@ def _handler(script: Script | None) -> type[BaseHTTPRequestHandler]:
                 self._send(404, {"error": "not found"})
                 return
             request = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+            response_format = (request.get("response_format") or {}).get("type", "text")
+            if response_format not in RESPONSE_FORMATS:
+                self._send(400, {"error": "'response_format.type' must be 'json_schema' or 'text'"})
+                return
             self._send(200, _completion(request, choose_turn(request, script)))
 
         def _send(self, status: int, body: dict[str, Any]) -> None:
