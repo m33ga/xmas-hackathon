@@ -12,7 +12,9 @@ WIDTH = 595.0
 CODE_2009 = "166117b2c60b45bdc06b123432e58f52f19bd5a766a1186748b5e08a423b692a"
 
 
-def word(text: str, x0: float, top: float, width: float | None = None, bold: bool = False) -> dict:
+def word(
+    text: str, x0: float, top: float, width: float | None = None, bold: bool = False, size: float = 8.5
+) -> dict:
     return {
         "text": text,
         "x0": x0,
@@ -20,6 +22,7 @@ def word(text: str, x0: float, top: float, width: float | None = None, bold: boo
         "top": top,
         "bottom": top + 9,
         "bold": bold,
+        "size": size,
     }
 
 
@@ -32,6 +35,34 @@ def two_column_page() -> list[dict]:
     for n in range(1, 11):
         words += column_row(f"left {n}", f"right {n}", 60 + 12 * n)
     return words
+
+
+def test_a_page_with_several_acts_keeps_its_columns() -> None:
+    """Several large titles across the gutter (one per act) do not turn the page into one column."""
+    words: list[dict] = []
+    top = 40
+    for act in ("201", "202", "203"):
+        for n in range(4):  # a four-line caption in 10 pt, each line across the gutter
+            words.append(word(f"{act} caption line {n}", 150, top, 300, bold=True, size=10.0))
+            top += 12
+        for n in range(3):
+            words += column_row(f"{act} left {n}", f"{act} right {n}", top)
+            top += 12
+    order = [line.text for line in reading_order(words, WIDTH)]
+    assert order.index("202 left 2") < order.index("202 right 0") < order.index("203 caption line 0")
+    assert "201 left 0 201 right 0" not in order
+
+
+def test_a_large_title_on_one_side_of_the_gutter_starts_a_new_block() -> None:
+    """`202 L E G E` sits in the left column while the right column still holds the previous act."""
+    words = []
+    for n in range(8):
+        words += column_row(f"decree left {n}", f"decree right {n}", 40 + 12 * n)
+    words.append(word("202 L E G E", 120, 140, 120, bold=True, size=12.0))
+    for n in range(8):
+        words += column_row(f"law left {n}", f"law right {n}", 160 + 12 * n)
+    order = [line.text for line in reading_order(words, WIDTH)]
+    assert order.index("decree right 7") < order.index("202 L E G E") < order.index("law left 0")
 
 
 def test_two_columns_are_read_left_then_right_after_a_full_width_title() -> None:
