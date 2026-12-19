@@ -39,3 +39,15 @@ Set Pages source to GitHub Actions and configure the same repository variables. 
 - Proposal and bill detail views load `GET /change-sets/{id}/reviews` for revision-specific review history. They load the selected review and its result from `GET /reviews/{id}`. Superseded analyses remain accessible in the history.
 - The editor submits structured edits. The proposal endpoints queue the review with the server's default model. Rejected edits show the affected target, reason, and current version or text when supplied by the server. The client keeps the draft and never automatically retries a write. The personal token stays in memory and is sent only on writes.
 - `ui/tests/sample.json` contains labeled synthetic examples in the live API shapes. The tests also exercise the separate static export files and tunnel failure responses.
+
+## Genuine offline live demo
+
+After dependencies, the legal corpus, embedding model and chat model are installed locally, start the real MCP server, real API on port 8000, and review worker. Do not use the fixture-only `--demo` build for this proof. The loopback build uses the real API, full proposal editor, and actual review queue, without the public ngrok tunnel or GitHub Pages. Production builds still require HTTPS.
+
+```sh
+cd ui
+npm run build -- --local
+python3 -m http.server 8098 --bind 127.0.0.1 --directory dist
+```
+
+Open `http://127.0.0.1:8098`. For a custom local API port, set `UI_API_ORIGIN=http://127.0.0.1:8001` when building. If CORS origins are restricted, include `http://127.0.0.1:8098` in the API's `CORS_ORIGINS`. Build and load the model before disconnecting Wi-Fi; submit a new proposal after disconnecting and wait for its real local review. Do not publish private data to the static export or public tunnel.

@@ -1,9 +1,9 @@
 import { build } from "esbuild";
 import { readFile, mkdir, copyFile, cp, rm } from "node:fs/promises";
+import { resolveApiOrigin } from "./build-config.js";
 const demo = process.argv.includes("--demo");
-const api = demo ? "" : process.env.UI_API_ORIGIN || "";
-if (api && (new URL(api).origin !== api || !api.startsWith("https://")))
-  throw Error("Expected HTTPS origin");
+const local = process.argv.includes("--local");
+const api = resolveApiOrigin(process.env.UI_API_ORIGIN, { demo, local });
 await rm("dist", { recursive: true, force: true });
 await mkdir("dist");
 await copyFile("index.html", "dist/index.html");
