@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 MODES: tuple[str, ...] = get_args(Mode)
 
-app = typer.Typer(help="Coliziune: review of Moldovan draft laws.", no_args_is_help=True)
+app = typer.Typer(help="OpenLex: review of Moldovan draft laws.", no_args_is_help=True)
 db_app = typer.Typer(help="Database commands.", no_args_is_help=True)
 app.add_typer(db_app, name="db")
 

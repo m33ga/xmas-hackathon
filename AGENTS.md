@@ -3,7 +3,7 @@
 > Project map for AI agents. Keep it current when the structure changes.
 
 ## Project Overview
-Coliziune reviews Moldovan draft laws with a small open model on local hardware, grounded by our own corpus and MCP tools. See `.ai-factory/DESCRIPTION.md`.
+OpenLex reviews Moldovan draft laws with a small open model on local hardware, grounded by our own corpus and MCP tools. See `.ai-factory/DESCRIPTION.md`.
 
 ## Tech Stack
 - **Programming language:** Python 3.12 (uv)

@@ -1,7 +1,7 @@
-# Coliziune
+# OpenLex
 
 ## Overview
-Coliziune reviews draft laws for the Parliament of the Republic of Moldova with a small open model running on local hardware. Our own scrapers read the Monitorul Oficial and the Parliament portal every day, rebuild consolidated law texts with full version history, and index them for search. A harness gives any OpenAI-compatible model tools (over MCP) to look up the exact provisions it needs, so reviews stay grounded in cited law whichever model runs them. A benchmark compares each model with and without the harness.
+OpenLex reviews draft laws for the Parliament of the Republic of Moldova with a small open model running on local hardware. Our own scrapers read the Monitorul Oficial and the Parliament portal every day, rebuild consolidated law texts with full version history, and index them for search. A harness gives any OpenAI-compatible model tools (over MCP) to look up the exact provisions it needs, so reviews stay grounded in cited law whichever model runs them. A benchmark compares each model with and without the harness.
 
 Built for the XMAS FAF Hackathon 2026, challenge "Sovereign AI on a budget": it must run on local hardware, serve Moldova, and prove its claims with measurements. No closed-model output is used for training.
 

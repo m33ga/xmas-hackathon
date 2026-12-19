@@ -1,7 +1,7 @@
 # Architecture: Structured Modules
 
 ## Overview
-Coliziune is one Python package split into modules by area of the system: ingestion of each source, the corpus, the amendment parser, bills, the MCP tools, the harness, the API and the benchmark. Each module matches one workstream in `docs/workstreams.md`, so five people can work in parallel with few merge conflicts. Shared data formats live in one `contracts` module, and the database is the main meeting point between modules. This is lighter than a full ports-and-adapters design, which would add ceremony a hackathon team cannot afford, while still keeping clear boundaries. The system view is in `docs/architecture.md`; this file covers code structure only.
+OpenLex is one Python package split into modules by area of the system: ingestion of each source, the corpus, the amendment parser, bills, the MCP tools, the harness, the API and the benchmark. Each module matches one workstream in `docs/workstreams.md`, so five people can work in parallel with few merge conflicts. Shared data formats live in one `contracts` module, and the database is the main meeting point between modules. This is lighter than a full ports-and-adapters design, which would add ceremony a hackathon team cannot afford, while still keeping clear boundaries. The system view is in `docs/architecture.md`; this file covers code structure only.
 
 ## Decision Rationale
 - **Pattern/variant:** Structured Modules, Technical Layers inside each module kept minimal (flat modules, split only when they grow)

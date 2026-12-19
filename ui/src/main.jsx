@@ -2833,10 +2833,10 @@ function App() {
             <a
               className="brand"
               href="#bills"
-              aria-label="Coliziune, pagina principală"
+              aria-label="OpenLex, pagina principală"
             >
               <Mark />
-              Coliziune
+              OpenLex
             </a>
             <nav aria-label="Navigare principală">
               <a
@@ -2892,7 +2892,7 @@ function App() {
       </main>
       <footer className="wrap foot">
         <p>
-          Coliziune verifică proiectele de lege față de textul în vigoare.
+          OpenLex verifică proiectele de lege față de textul în vigoare.
           Datele provin din registrele publice ale Parlamentului și din
           Monitorul Oficial.
         </p>
