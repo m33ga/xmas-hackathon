@@ -14,8 +14,9 @@ from typer.testing import CliRunner
 from coliziune.cli import app
 from coliziune.contracts import ChangeSet, CitingHit, ProvisionVersion, ProvisionView
 from coliziune.harness.retrieval import parse_hits, retrieve
+from coliziune.tools.errors import SearchUnavailable
 from coliziune.tools.server import build_server, fake_server
-from coliziune.tools.store import FIXTURE_CORPUS
+from coliziune.tools.store import FIXTURE_CORPUS, MemoryStore
 from tests.tools.examples import BASE, ROOT, small_store
 
 CORPUS = ROOT / FIXTURE_CORPUS
@@ -121,6 +122,18 @@ def test_bad_corpus_data_is_a_server_crash_not_a_caller_error():
     assert "validation error" not in str(error.value)
 
 
+class NoEmbeddingsStore(MemoryStore):
+    def search_semantic(self, query: str, as_of: Any, act: Any, limit: int) -> Any:
+        raise SearchUnavailable("semantic search unavailable: embedding server unreachable")
+
+
+def test_unavailable_search_reaches_the_model_with_its_reason():
+    store = NoEmbeddingsStore(acts={}, provisions={}, versions={}, references=[])
+
+    with pytest.raises(ModelRetry, match="embedding server unreachable"):
+        call(build_server(store), "search_semantic", {"query": "prescripție"})
+
+
 def test_cli_serves_the_fake_over_stdio_from_any_folder(tmp_path: Path):
     # MCP clients start the server from their own working folder
     cli = ["-c", "from coliziune.cli import app; app()"]
@@ -133,13 +146,30 @@ def test_cli_serves_the_fake_over_stdio_from_any_folder(tmp_path: Path):
     assert ProvisionView.model_validate(raw).text == "c) 15 ani de la săvîrșirea unei infracțiuni grave;"
 
 
-def test_cli_without_fake_says_what_to_do_from_any_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.chdir(tmp_path)
+def test_cli_without_postgres_says_how_to_start_it(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://nobody:x@127.0.0.1:1/none?connect_timeout=2")
 
     result = CliRunner().invoke(app, ["tools", "serve"])
 
     assert result.exit_code == 1
-    assert "use --fake" in result.stderr
+    assert "cannot reach Postgres" in result.stderr
+    assert "docker compose up" in result.stderr
+
+
+@pytest.mark.integration
+def test_cli_serves_the_postgres_tools_over_stdio(tmp_path: Path):
+    cli = ["-c", "from coliziune.cli import app; app()"]
+    transport = StdioTransport(command=sys.executable, args=[*cli, "tools", "serve"], cwd=str(tmp_path))
+
+    async def run() -> tuple[str, set[str]]:
+        async with Client(transport) as client:
+            info = client.server_info.name if client.server_info else ""
+            return info, {tool.name for tool in await client.list_tools()}
+
+    name, tools = asyncio.run(run())
+
+    assert name == "coliziune-tools"  # the fake one is "coliziune-tools-fake"
+    assert tools == TOOLS
 
 
 def test_cli_reports_a_missing_corpus(tmp_path: Path):

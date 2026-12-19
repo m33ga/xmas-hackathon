@@ -3,7 +3,8 @@
 Reads `provision`, `provision_version`, `reference` and `chunk` only; workstream 1 writes them. Lookups
 answer like `MemoryStore` over the same rows: `tests/tools/test_postgres_store.py` checks both on the
 corpus fixture. Search reads the chunk index (one chunk per alineat, or per article without alineate),
-so it finds alineate where the in-memory search finds every unit.
+so it finds alineate where the in-memory search finds every unit. Semantic search embeds the query with
+the same model as the chunks (`coliziune.embeddings`) and ranks chunks by cosine distance (pgvector).
 """
 
 from datetime import date
@@ -12,21 +13,35 @@ from typing import Any
 import psycopg
 
 from coliziune.contracts import ProvisionVersion
+from coliziune.embeddings import Embedder, EmbeddingError, as_pgvector
 from coliziune.tools import fulltext
+from coliziune.tools.errors import SearchUnavailable
 from coliziune.tools.store import Provision, Reference, TextMatch, enclosing_ids
 
 _PROVISION = "select id, act_id, parent_id, ordinal, heading from provision"
 _VERSION = "select provision_id, valid_from, valid_to, text, amended_by, content_hash from provision_version"
 _VERSION_COLUMNS_OF_V = "v.provision_id, v.valid_from, v.valid_to, v.text, v.amended_by, v.content_hash"
+_IN_FORCE = (
+    "join provision_version v on v.provision_id = c.provision_id and v.valid_from = c.valid_from"
+    " join provision p on p.id = c.provision_id"
+    " where v.valid_from <= %(as_of)s and (v.valid_to is null or v.valid_to > %(as_of)s)"
+    " and (%(act)s::text is null or p.act_id = %(act)s)"
+)
+"""Chunks of the versions in force on `as_of`, of one act or of all."""
 _ANY_WORD = "replace(plainto_tsquery('ro_unaccent', ro_fold(%(query)s))::text, '&', '|')::tsquery"
 """The query's words joined with OR: `plainto_tsquery` joins them with AND."""
 
 
 class PostgresStore:
-    """The corpus in Postgres, read through one connection."""
+    """The corpus in Postgres, read through one connection.
 
-    def __init__(self, conn: psycopg.Connection) -> None:
+    `embedder` embeds semantic search queries; it must be the model that embedded the chunks. Without
+    one, only `search_semantic` is unavailable.
+    """
+
+    def __init__(self, conn: psycopg.Connection, embedder: Embedder | None = None) -> None:
         self._conn = conn
+        self._embedder = embedder
 
     def provision(self, provision_id: str) -> Provision | None:
         """The provision row, or None when the corpus does not have it."""
@@ -70,11 +85,8 @@ class PostgresStore:
             select {_VERSION_COLUMNS_OF_V}, ts_rank(c.tsv, q.words) as score
             from q
             cross join chunk c
-            join provision_version v on v.provision_id = c.provision_id and v.valid_from = c.valid_from
-            join provision p on p.id = c.provision_id
-            where numnode(q.words) > 0 and c.tsv @@ q.words
-              and v.valid_from <= %(as_of)s and (v.valid_to is null or v.valid_to > %(as_of)s)
-              and (%(act)s::text is null or p.act_id = %(act)s)
+            {_IN_FORCE}
+              and numnode(q.words) > 0 and c.tsv @@ q.words
             order by score desc, c.provision_id
             limit %(limit)s
             """,
@@ -90,7 +102,36 @@ class PostgresStore:
         return matches
 
     def search_semantic(self, query: str, as_of: date, act: str | None, limit: int) -> list[TextMatch]:
-        raise NotImplementedError("semantic search over Postgres needs the chunk embeddings; not built yet")
+        """The chunks of the versions in force on `as_of` closest to the query's embedding, closest first.
+
+        The score is the cosine similarity, from -1 to 1. Matches have no position in the text.
+        """
+        if not query.strip():
+            return []
+        vector = as_pgvector(self._embed(query))
+        rows = self._conn.execute(
+            f"""
+            select {_VERSION_COLUMNS_OF_V}, 1 - (c.embedding <=> %(vector)s::vector) as score
+            from chunk c
+            {_IN_FORCE}
+            order by c.embedding <=> %(vector)s::vector, c.provision_id
+            limit %(limit)s
+            """,
+            {"vector": vector, "as_of": as_of, "act": act, "limit": limit},
+        ).fetchall()
+        return [
+            TextMatch(version=_version(tuple(columns)), score=float(score), start=-1, end=-1)
+            for *columns, score in rows
+        ]
+
+    def _embed(self, query: str) -> list[float]:
+        if self._embedder is None:
+            raise SearchUnavailable("semantic search is not configured: no embedding model")
+        try:
+            [vector] = self._embedder.embed([query])
+        except EmbeddingError as error:
+            raise SearchUnavailable(f"semantic search unavailable: {error}") from error
+        return vector
 
 
 def _version(row: tuple[Any, ...]) -> ProvisionVersion:

@@ -2,30 +2,35 @@
 same tool results. Everything runs in one transaction that is rolled back, so a database holding the real
 Criminal Code is left as it was."""
 
+import asyncio
 from collections.abc import Callable, Iterator
 from datetime import date
 from typing import Any
 
 import psycopg
 import pytest
+from pydantic_ai.mcp import MCPToolset
 
 from coliziune.contracts import ChangeSet, ProvisionId
 from coliziune.db import apply_migrations, connect
+from coliziune.embeddings import EmbeddingError, as_pgvector
 from coliziune.harness.prompts import citation
-from coliziune.harness.retrieval import queries
+from coliziune.harness.retrieval import parse_hits, queries
 from coliziune.tools.citing import who_cites
-from coliziune.tools.errors import ProvisionNotFound
+from coliziune.tools.errors import ProvisionNotFound, SearchUnavailable
 from coliziune.tools.lookup import get_provision
 from coliziune.tools.postgres import PostgresStore
-from coliziune.tools.search import search_text
+from coliziune.tools.search import search_semantic, search_text
+from coliziune.tools.server import postgres_server
 from coliziune.tools.store import FIXTURE_CORPUS_PATH, inherited_heading
-from tests.tools.examples import BASE, ROOT, TODAY, fixture_store
+from tests.tools.examples import BASE, ROOT, TODAY, TrigramEmbedder, fixture_store
 
 pytestmark = pytest.mark.integration
 
 NEW_IDS = ["md/cp/art-999", "md/cp/art-326/alin-4", "md/cp/art-60/alin-9"]
 """Ids the corpus fixture does not have: unknown, and new units inside known articles."""
 IDS = sorted(fixture_store().provisions) + NEW_IDS
+EMBEDDER = TrigramEmbedder()
 PENALTY_CUT = ROOT / "tests" / "fixtures" / "changesets" / "manual-cp-326-penalty-cut.json"
 
 
@@ -40,7 +45,7 @@ def _empty_criminal_code(conn: psycopg.Connection) -> None:
 
 def _index_fixture(conn: psycopg.Connection) -> None:
     """Chunks as workstream 1 builds them (#38): one per alineat, or per article without alineate,
-    labelled with law, units and heading. The embedding is a zero vector: only full-text is tested here."""
+    labelled with law, units and heading, and embedded with `TrigramEmbedder` in place of bge-m3."""
     memory = fixture_store()
     for pid, provision in memory.provisions.items():
         units = ProvisionId.parse(pid).units
@@ -49,10 +54,11 @@ def _index_fixture(conn: psycopg.Connection) -> None:
             continue
         version = memory.versions[pid][-1]
         text = f"{citation(pid)}, {inherited_heading(memory, provision)}\n{version.text}"
+        [vector] = EMBEDDER.embed([text])
         conn.execute(
-            "insert into chunk (provision_id, valid_from, text, tsv, embedding) values (%s, %s, %s,"
-            " to_tsvector('ro_unaccent', ro_fold(%s)), array_fill(0::real, array[1024])::vector)",
-            (pid, version.valid_from, text, text),
+            "insert into chunk (provision_id, valid_from, text, tsv, embedding) values"
+            " (%s, %s, %s, to_tsvector('ro_unaccent', ro_fold(%s)), %s::vector)",
+            (pid, version.valid_from, text, text, as_pgvector(vector)),
         )
 
 
@@ -74,7 +80,7 @@ def conn() -> Iterator[psycopg.Connection]:
 
 @pytest.fixture
 def store(conn: psycopg.Connection) -> PostgresStore:
-    return PostgresStore(conn)
+    return PostgresStore(conn, EMBEDDER)
 
 
 def outcome(tool: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
@@ -185,3 +191,59 @@ def test_search_skips_versions_no_longer_in_force(conn: psycopg.Connection):
 
         assert pid not in found(PostgresStore(conn), "trafic de influență")
         assert pid in found(PostgresStore(conn), "trafic de influență", as_of=date(2009, 12, 31))
+
+
+def similar(store: PostgresStore, query: str, **kwargs: Any) -> list[str]:
+    kwargs.setdefault("as_of", TODAY)
+    return [hit.id for hit in search_semantic(store, query, **kwargs)]
+
+
+def test_semantic_search_ranks_the_closest_chunks_first(store: PostgresStore):
+    assert similar(store, "persoana bolnava psihic eliberata de pedeapsa")[0] == "md/cp/art-95/alin-1"
+    assert similar(store, "trafic de influenta asupra unui functionar")[0].startswith("md/cp/art-326/")
+
+
+def test_semantic_hit_has_version_heading_and_the_start_of_the_text(store: PostgresStore):
+    [hit] = search_semantic(store, "persoana bolnava psihic eliberata de pedeapsa", as_of=TODAY, limit=1)
+
+    assert hit.version == "md/cp/art-95/alin-1@2009-04-14"
+    assert hit.heading == "Liberarea de la executarea pedepsei a persoanelor grav bolnave"
+    assert hit.snippet.startswith("(1) Persoana care")
+    assert 0 < hit.score <= 1
+
+
+def test_semantic_search_filters_and_limits(store: PostgresStore):
+    assert len(similar(store, "prescripția", limit=3)) == 3
+    assert similar(store, "prescripția", act="cc") == []
+    assert similar(store, "prescripția", as_of=date(2009, 4, 13)) == []
+    assert similar(store, "   ") == []
+
+
+class DownEmbedder:
+    def embed(self, texts: Any) -> list[list[float]]:
+        raise EmbeddingError("embedding server at http://127.0.0.1:8081/v1 unreachable")
+
+
+@pytest.mark.parametrize(
+    ("embedder", "message"),
+    [
+        pytest.param(None, "no embedding model", id="not-configured"),
+        pytest.param(DownEmbedder(), "unreachable", id="server-down"),
+    ],
+)
+def test_semantic_search_says_why_it_cannot_run(conn: psycopg.Connection, embedder: Any, message: str):
+    with pytest.raises(SearchUnavailable, match=message):
+        search_semantic(PostgresStore(conn, embedder), "prescripția", as_of=TODAY)
+
+
+def test_postgres_server_answers_over_mcp(conn: psycopg.Connection):
+    async def run() -> Any:
+        async with MCPToolset(postgres_server(conn, EMBEDDER)) as toolset:
+            provision = await toolset.direct_call_tool("get_provision", {"id": "md/cp/art-60/alin-1/lit-c"})
+            similar = await toolset.direct_call_tool("search_semantic", {"query": "persoana bolnava psihic"})
+            return provision, similar
+
+    provision, similar = asyncio.run(run())
+
+    assert provision["text"] == "c) 15 ani de la săvîrșirea unei infracțiuni grave;"
+    assert parse_hits(similar)[0].id.startswith("md/cp/art-95/")
