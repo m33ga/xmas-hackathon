@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from coliziune.tools.fulltext import Match, fold, query_stems
+from coliziune.tools.fulltext import Match, fold, query_stems, stem
 from coliziune.tools.search import search_semantic, search_text
 from coliziune.tools.similarity import similarity
 from tests.tools.examples import TODAY, fixture_store
@@ -96,6 +96,22 @@ def test_decomposed_unicode_query_finds_the_same():
     assert found(decomposed, limit=100) == found("până la închisoare", limit=100)
     assert similar(decomposed, limit=5) == similar("până la închisoare", limit=5)
     assert fold(unicodedata.normalize("NFD", "până")) == "pina"
+
+
+@pytest.mark.parametrize(
+    "forms",
+    [
+        pytest.param(("grav", "gravă", "grave", "gravei"), id="short-adjective"),
+        pytest.param(("lege", "legea", "legii", "legile", "legilor"), id="noun"),
+        pytest.param(("infracțiune", "infracțiunea", "infracțiunii", "infracțiunilor"), id="long-noun"),
+    ],
+)
+def test_word_forms_share_a_stem(forms: tuple[str, ...]):
+    assert len({stem(form) for form in forms}) == 1
+
+
+def test_other_word_forms_find_the_same_provision():
+    assert "md/cp/art-16/alin-4" in found("gravă", limit=100)
 
 
 def test_query_stems_skip_short_and_common_words():

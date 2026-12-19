@@ -51,6 +51,20 @@
       },
       "result": [
         {
+          "id": "md/cp/art-60",
+          "version": "md/cp/art-60@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "Articolul 60. Prescripția tragerii la răspundere penală\n(1) Persoana se liberează de răspundere penală dacă din ziua săvîrșirii infracțiunii au expirat următoarele termene:\na)...",
+          "score": 7.9821
+        },
+        {
+          "id": "md/cp/art-16",
+          "version": "md/cp/art-16@2009-04-14",
+          "heading": "Clasificarea infracțiunilor",
+          "snippet": "Articolul 16. Clasificarea infracțiunilor\n(1) În funcție de caracterul și gradul prejudiciabil, infracțiunile prevăzute de prezentul cod sînt clasificate în urmă...",
+          "score": 7.9643
+        },
+        {
           "id": "md/cp/art-326",
           "version": "md/cp/art-326@2009-04-14",
           "heading": "Traficul de influență",
@@ -58,32 +72,18 @@
           "score": 7.95
         },
         {
+          "id": "md/cp/art-60/alin-4",
+          "version": "md/cp/art-60/alin-4@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "(4) Prescripția se va întrerupe dacă, pînă la expirarea termenelor prevăzute la alin.(1), persoana va săvîrși o infracțiune pentru care, conform prezentului cod, poate fi aplicată pedeapsa cu înch...",
+          "score": 7.9
+        },
+        {
           "id": "md/cp/art-326/alin-3",
           "version": "md/cp/art-326/alin-3@2009-04-14",
           "heading": "Traficul de influență",
           "snippet": "(3) Acțiunile prevăzute la alin.(1) sau (2), săvîrșite:\na) cu primirea de bunuri sau avantaje în proporții deosebit de mari;\nb) în in...",
           "score": 6.8571
-        },
-        {
-          "id": "md/cp/art-60",
-          "version": "md/cp/art-60@2009-04-14",
-          "heading": "Prescripția tragerii la răspundere penală",
-          "snippet": "Articolul 60. Prescripția tragerii la răspundere penală\n(1) Persoana se liberează de răspundere penală dacă din ziua săvîrșirii infracțiunii au expirat următoarele termene:\na) 2 ani de la săvîrșirea unei infracțiuni ușoare;\nb) 5 ani de la săvîrșir...",
-          "score": 5.9792
-        },
-        {
-          "id": "md/cp/art-97",
-          "version": "md/cp/art-97@2009-04-14",
-          "heading": "Prescripția executării sentinței de condamnare",
-          "snippet": "...re dacă acest lucru nu a fost făcut în următoarele termene, calculate din ziua în care aceasta a rămas definitivă:\na) 2 ani, în caz de condamnare pentru o infracțiune ușoară;\nb) 6 ani, în caz de condamnare pentru o infracțiune mai puțin gravă;...",
-          "score": 5.9615
-        },
-        {
-          "id": "md/cp/art-16",
-          "version": "md/cp/art-16@2009-04-14",
-          "heading": "Clasificarea infracțiunilor",
-          "snippet": "Articolul 16. Clasificarea infracțiunilor\n(1) În funcție de caracterul și gradul prejudiciabil, infracțiunile prevăzute de prezentul cod sînt clasificate în urmă...",
-          "score": 5.9545
         }
       ]
     },

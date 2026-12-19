@@ -3,18 +3,38 @@
 Postgres searches with `ro_unaccent` (Romanian stemming plus `unaccent`) over `ro_fold` text, as defined
 in `db/migrations/0001_init.sql`. Here words are folded the same way (â written as î, then diacritics
 removed, so "pînă" and "până" match), and a crude stem stands in for the Romanian stemmer: two words
-match when their first `STEM_LENGTH` letters agree.
+match when their first `STEM_LENGTH` letters agree once a common ending is cut.
 """
 
 import re
 import unicodedata
 from dataclasses import dataclass
 
-WORD_RE = re.compile(r"[\ẁ-ͯ]+")
+WORD_RE = re.compile(r"[\w\u0300-\u036f]+")
 """A word, with any combining diacritics inside it: text in decomposed Unicode (NFD) writes "ă" as "a"
 plus a combining breve, and `\\w` alone would split the word there."""
 STEM_LENGTH = 6
+MIN_STEM_LENGTH = 3
 MIN_WORD_LENGTH = 3
+ENDINGS = (
+    "ilor",
+    "elor",
+    "ului",
+    "iile",
+    "ele",
+    "ile",
+    "lor",
+    "ea",
+    "ei",
+    "ii",
+    "le",
+    "ul",
+    "a",
+    "e",
+    "i",
+    "u",
+)
+"""Common Romanian inflection endings, folded, longest first."""
 STOP_WORDS = frozenset(
     {"ale", "alin", "art", "care", "cea", "cei", "cel", "cele", "din", "este", "fie", "lit"}
     | {"lor", "lui", "pct", "pentru", "prin", "sau", "sint", "sunt", "unei", "unor", "unui"}
@@ -33,14 +53,23 @@ def fold(word: str) -> str:
 
 
 def stem(word: str) -> str:
-    """The first `STEM_LENGTH` letters of the folded word."""
-    return fold(word)[:STEM_LENGTH]
+    """The folded word without a common inflection ending, cut to `STEM_LENGTH` letters.
+
+    "gravă", "grave" and "gravei" all give "grav"; "legea" and "legilor" give "leg". Endings are only cut
+    while `MIN_STEM_LENGTH` letters remain. Changes inside the word ("pedeapsă", "pedepsei") still differ.
+    """
+    folded = fold(word)
+    for ending in ENDINGS:
+        if folded.endswith(ending) and len(folded) - len(ending) >= MIN_STEM_LENGTH:
+            folded = folded[: -len(ending)]
+            break
+    return folded[:STEM_LENGTH]
 
 
 def query_stems(query: str) -> set[str]:
     """The stems a query searches for: words of at least `MIN_WORD_LENGTH` letters that are not stop words."""
-    words = (fold(word) for word in WORD_RE.findall(query))
-    return {word[:STEM_LENGTH] for word in words if len(word) >= MIN_WORD_LENGTH and word not in STOP_WORDS}
+    words = (word for word in WORD_RE.findall(query) if len(fold(word)) >= MIN_WORD_LENGTH)
+    return {stem(word) for word in words if fold(word) not in STOP_WORDS}
 
 
 @dataclass(frozen=True, slots=True)
