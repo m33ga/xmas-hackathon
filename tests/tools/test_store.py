@@ -3,8 +3,8 @@ from datetime import date
 import pytest
 
 from coliziune.contracts import ProvisionVersion
-from coliziune.tools.store import MemoryStore, Provision, enclosing_ids, load_sql_fixture
-from tests.tools.examples import BASE, TODAY, fixture_store
+from coliziune.tools.store import MemoryStore, Provision, document_order, enclosing_ids, load_sql_fixture
+from tests.tools.examples import BASE, TODAY, fixture_store, small_store
 
 
 @pytest.fixture
@@ -75,6 +75,17 @@ def test_fixture_may_skip_rows_already_loaded(tmp_path):
     sql.write_text(f"{row};\n{row} on conflict (id) do nothing;\n", encoding="utf-8")
 
     assert list(load_sql_fixture(sql).acts) == ["cp"]
+
+
+def test_small_store_orders_articles_like_the_corpus():
+    def version(pid: str) -> ProvisionVersion:
+        return ProvisionVersion(provision_id=pid, valid_from=BASE, text="...", content_hash=pid)
+
+    store = small_store(version("md/cp/art-97"), version("md/cp/art-60"), version("md/cp/art-60/alin-1"))
+
+    assert document_order(store, "md/cp/art-60") < document_order(store, "md/cp/art-97")
+    assert store.provisions["md/cp/art-60"].ordinal == 60
+    assert store.provisions["md/cp/art-60/alin-1"].ordinal == 1
 
 
 def test_enclosing_ids_innermost_first():

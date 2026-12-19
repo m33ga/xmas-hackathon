@@ -4,7 +4,7 @@ from datetime import date
 from functools import cache
 from pathlib import Path
 
-from coliziune.contracts import ProvisionVersion
+from coliziune.contracts import ProvisionId, ProvisionVersion
 from coliziune.tools.store import FIXTURE_CORPUS, MemoryStore, Provision, load_sql_fixture
 
 ROOT = Path(__file__).parents[2]
@@ -20,14 +20,23 @@ def fixture_store() -> MemoryStore:
 
 
 def small_store(*versions: ProvisionVersion) -> MemoryStore:
-    """A store holding the given versions, with one provision row per provision id and parents made up."""
-    provisions = {}
+    """A store holding the given versions, with one provision row per provision id and parents made up.
+
+    Ordinals follow the corpus fixture: an article's ordinal is its number, and a unit inside a
+    provision is numbered by position among the versions given.
+    """
+    provisions: dict[str, Provision] = {}
     by_id: dict[str, list[ProvisionVersion]] = {}
     for version in versions:
         pid = version.provision_id
-        parent, _, _ = pid.rpartition("/")
-        has_parent = parent.count("/") >= 2
-        ordinal = len([p for p in provisions.values() if p.parent_id == parent]) + 1
-        provisions.setdefault(pid, Provision(pid, "cp", parent if has_parent else None, ordinal))
         by_id.setdefault(pid, []).append(version)
+        if pid in provisions:
+            continue
+        parsed = ProvisionId.parse(pid)
+        parent = str(parsed.parent) if parsed.parent else None
+        if parent is None:
+            ordinal = int(parsed.leaf.value.split("-")[0])
+        else:
+            ordinal = len([p for p in provisions.values() if p.parent_id == parent]) + 1
+        provisions[pid] = Provision(pid, "cp", parent, ordinal)
     return MemoryStore(acts={}, provisions=provisions, versions=by_id, references=[])
