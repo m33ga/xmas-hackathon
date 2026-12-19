@@ -390,8 +390,11 @@ FastAPI, prefix `/api/v1`. Responses are JSON. All `GET` endpoints are public an
 | `GET /search?q&mode=text\|semantic&as_of` | Search hits |
 | `GET /proposals?author&page` | Manual proposals with their latest revision and review |
 | `GET /members/{id}` | Public profile of a member: name, role |
+| `GET /runs?job&limit` | The pipeline run log, newest first: `[{id, job, started_at, finished_at, stats, error}]` |
 
 Lists are paged by 50: `{page, page_size, total, items}`. Proposal edits that target text changed after their base date get 409 with the current text of each (`detail.rejections`); other impossible edits get 422. Interactive docs: `/api/v1/docs`.
+
+**Static export** (`coliziune ops export`, nightly): the same JSON as the API, as files, for when the PC or tunnel is down. Swap the API base for the export base and add `.json`: `bills.json` and `proposals.json` (all items, `{total, items}`), `bills/{id}.json`, `change-sets/{id}.json` (latest revision), `change-sets/{id}/render.json`, `change-sets/{id}/reviews.json`, `reviews/{id}.json` (done reviews), and `index.json` with `exported_at` and counts.
 
 ## 10. Golden set and run results
 
@@ -441,6 +444,8 @@ One entry point, `coliziune`, with a group per workstream. The scheduler only ca
 | `coliziune reviews queue-bills` (bill revisions without a review, priority 10) | Workstream 4 |
 | `coliziune reviews run-queue [--max-priority 0] [--watch SECONDS]` | Workstream 4 |
 | `coliziune members add --name N --role member` (prints the token once) | Workstream 4 |
+| `coliziune ops daily` / `ops schedule --at 02:00` (steps in `config/schedule.yaml`) | Workstream 4 |
+| `coliziune ops export [--out data/export]`, `coliziune ops runs` | Workstream 4 |
 | `coliziune bench run --models a,b --modes bare,rag,harness` | Workstream 5 |
 
 Every command exits non-zero on failure and writes a `pipeline_run` row.

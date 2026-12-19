@@ -1,0 +1,23 @@
+# The daily pipeline, run by `coliziune ops daily` (unattended: `coliziune ops schedule --at 02:00`).
+# Each step is a `coliziune` command run as its own process. A step whose command does not exist yet is
+# skipped; a step whose `needs` failed or was skipped is skipped too. Logs: data/logs/<date>/<step>.log.
+steps:
+  - name: gazette
+    run: gazette sync
+  - name: corpus
+    run: corpus rebuild --act cp
+    needs: [gazette]
+  - name: index
+    run: corpus index --changed-only
+    needs: [corpus]
+  - name: bills
+    run: bills sync
+  - name: queue-bills
+    run: reviews queue-bills
+    needs: [bills]
+  - name: reviews
+    run: reviews run-queue
+    needs: [queue-bills]
+    timeout_minutes: 360
+  - name: export
+    run: ops export

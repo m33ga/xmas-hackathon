@@ -136,3 +136,30 @@ def list_proposals(conn: psycopg.Connection, author: UUID | None, page: int) -> 
         for r in rows
     ]
     return {"page": max(page, 1), "page_size": limit, "total": total[0] if total else 0, "items": items}
+
+
+def review_json(row: Any) -> dict[str, Any]:
+    """A `queue.ReviewRow` as GET /reviews/{id} returns it."""
+    return {
+        "review_id": row.id,
+        "change_set_id": row.change_set_id,
+        "revision": row.revision,
+        "model": row.model,
+        "mode": row.mode,
+        "status": row.status,
+        "created_at": row.created_at,
+        "finished_at": row.finished_at,
+        "error": row.error,
+        "result": row.result.model_dump(mode="json") if row.result else None,
+    }
+
+
+def list_runs(conn: psycopg.Connection, job: str | None, limit: int) -> list[dict[str, Any]]:
+    """The pipeline run log, newest first."""
+    rows = conn.execute(
+        "select id, job, started_at, finished_at, stats, error from pipeline_run"
+        " where (%s::text is null or job = %s) order by id desc limit %s",
+        (job, job, limit),
+    ).fetchall()
+    keys = ["id", "job", "started_at", "finished_at", "stats", "error"]
+    return [dict(zip(keys, row, strict=True)) for row in rows]
