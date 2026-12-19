@@ -102,3 +102,39 @@ def models_fake(
     server = serve(port=port, script=script)
     typer.echo(f"fake model on http://127.0.0.1:{port}/v1")
     server.serve_forever()
+
+
+bills_app = typer.Typer(help="Bills from the Parliament portal.", no_args_is_help=True)
+app.add_typer(bills_app, name="bills")
+
+
+@bills_app.command("sync")
+def bills_sync(
+    full: Annotated[bool, typer.Option("--full", help="Fetch the details of every bill again")] = False,
+    limit: Annotated[int | None, typer.Option(help="Stop after this many bills of the list")] = None,
+    delay: Annotated[float, typer.Option(help="Seconds between requests to the portal")] = 1.0,
+    recheck_hours: Annotated[float, typer.Option(help="Check bills in progress again after this long")] = 24,
+    raw_dir: Annotated[
+        Path | None, typer.Option(help="Raw store folder (default RAW_DIR or data/raw)")
+    ] = None,
+) -> None:
+    """Store every bill on the portal with its documents and text; logs a pipeline_run."""
+    import json
+    from datetime import timedelta
+
+    from coliziune.bills.sync import JOB, sync_bills
+    from coliziune.db import record_run
+    from coliziune.sources.parlament import PortalClient
+    from coliziune.sources.raw import RawStore, raw_root
+
+    store = RawStore(raw_dir or raw_root())
+    with connect(autocommit=True) as conn, record_run(conn, JOB) as run, PortalClient(delay=delay) as portal:
+        stats = sync_bills(
+            conn, portal, store, recheck=timedelta(hours=recheck_hours), full=full, limit=limit
+        )
+        run.stats = stats.as_dict()
+        if stats.failed:
+            run.error = f"{len(stats.failed)} bill(s) failed"
+    typer.echo(json.dumps(stats.as_dict(), ensure_ascii=False, indent=2))
+    if stats.failed:
+        raise typer.Exit(1)

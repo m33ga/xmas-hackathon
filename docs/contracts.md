@@ -126,7 +126,9 @@ create table bill (
   authors             jsonb not null,
   details             jsonb not null,     -- raw GetMaterialDetails response
   content_hash        text not null,
-  updated_at          timestamptz not null
+  updated_at          timestamptz not null,
+  list_hash           text,               -- hash of the bill's entry in the portal list (0002)
+  checked_at          timestamptz         -- last time its details were fetched (0002)
 );
 
 create table bill_document (
