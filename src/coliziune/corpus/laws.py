@@ -196,14 +196,15 @@ def extract_laws(
 
     The fast page text says which codes a law's pages name; only a law naming `act` is read column by
     column (slow). The others are recorded with the codes they name and no text, so they are not looked
-    at again, and can be read later when one of their codes is consolidated.
+    at again, and can be read later when one of their codes is consolidated. A law whose title or text
+    is not found in its issue is recorded with the reason (`problem`), so later runs skip it too.
     """
     stats = ExtractStats()
     entries = candidate_entries(conn, since, until)
     stats.candidates = len(entries)
-    rows = conn.execute("select issue_id, entry, codes, text from gazette_act").fetchall()
-    done = {(r[0], r[1]) for r in rows if r[3] or act not in r[2]}
-    stale = {(r[0], r[1]) for r in rows if not r[3] and act in r[2]}
+    rows = conn.execute("select issue_id, entry, codes, text, problem from gazette_act").fetchall()
+    done = {(r[0], r[1]) for r in rows if r[3] or r[4] or act not in r[2]}
+    stale = {(r[0], r[1]) for r in rows if not r[3] and not r[4] and act in r[2]}
     by_issue: dict[int, list[LawEntry]] = {}
     for entry in entries:
         if (entry.issue_id, entry.entry) in done:
@@ -225,23 +226,26 @@ def extract_laws(
         numbers = [int(item["number"]) for item in contents if item.get("part") in (1, None)]
         for entry in todo:
             starts = title_pages(texts, entry.entry)
-            if not starts:
-                stats.not_found.append(f"{entry.gazette_ref} ({entry.title[:60]})")
-                continue
-            pages = page_range(texts, starts[0], entry.entry, numbers)
-            codes = codes_named(" ".join(texts[p - 1] for p in pages) + " " + entry.title)
+            problem = None
+            pages: list[int] = []
+            codes = codes_named(entry.title)
             text = ""
-            if act in codes:
+            if starts:
+                pages = page_range(texts, starts[0], entry.entry, numbers)
+                codes = codes_named(" ".join(texts[p - 1] for p in pages) + " " + entry.title)
+            else:
+                problem = "title not found in the issue's page text"
+            if starts and act in codes:
                 lines: list[Line] = []
                 for start in starts:
                     pages = page_range(texts, start, entry.entry, numbers)
                     lines = act_lines(pdf_text(data, pages).lines, entry.entry)
                     if lines:
                         break
-                if not lines:
-                    stats.not_found.append(f"{entry.gazette_ref} ({entry.title[:60]})")
-                    continue
-                text = law_text(lines)
+                if lines:
+                    text = law_text(lines)
+                else:
+                    problem = "title not confirmed in the column-aware text"
             try:
                 with conn.transaction():
                     if (entry.issue_id, entry.entry) in stale:
@@ -250,9 +254,8 @@ def extract_laws(
                             (entry.issue_id, entry.entry),
                         )
                     conn.execute(
-                        "insert into gazette_act (issue_id, entry, act_id, title, adopted_on, pages,"
-                        " codes, text,"
-                        " extracted_at) values (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                        "insert into gazette_act (issue_id, entry, act_id, title, adopted_on, pages, codes,"
+                        " text, problem, extracted_at) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                         (
                             entry.issue_id,
                             entry.entry,
@@ -262,10 +265,13 @@ def extract_laws(
                             pages,
                             codes,
                             text,
+                            problem,
                             datetime.now(UTC),
                         ),
                     )
-                if text:
+                if problem:
+                    stats.not_found.append(f"{entry.gazette_ref} ({entry.title[:60]}): {problem}")
+                elif text:
                     stats.extracted += 1
                 else:
                     stats.not_naming_the_code += 1
