@@ -52,6 +52,9 @@ def _bill(conn, details: dict) -> uuid.UUID:
 
 @pytest.mark.integration
 def test_published_bills_are_linked_once_their_issue_is_stored(conn) -> None:
+    now = datetime(2026, 12, 19, tzinfo=UTC)
+    link_bills(conn, now)  # bills a developer has really synced: linked first, counted out below
+    base = link_bills(conn, now)
     conn.execute(
         "insert into gazette_issue (id, number, published_on, parts, contents, list_hash, checked_at)"
         " values (99001, '9645-9648', '2099-12-15', '{}', %s, 'x', now())",
@@ -63,9 +66,9 @@ def test_published_bills_are_linked_once_their_issue_is_stored(conn) -> None:
     waiting = _bill(conn, {"AdoptionNumber": "300", "OfficialGazetteNumber": "Nr. 9700 din 20.12.2099"})
     _bill(conn, {"AdoptionNumber": None, "OfficialGazetteNumber": ""})  # not published: ignored
 
-    now = datetime(2026, 12, 19, tzinfo=UTC)
     stats = link_bills(conn, now)
-    assert (stats.published, stats.linked, stats.issue_not_stored) == (2, 1, 1)
+    added = (stats.published - base.published, stats.linked, stats.issue_not_stored - base.issue_not_stored)
+    assert added == (2, 1, 1)
     row = conn.execute(
         "select act_id, issue_id, entry, gazette_ref from bill_act where bill_id = %s", (published,)
     )
@@ -73,4 +76,4 @@ def test_published_bills_are_linked_once_their_issue_is_stored(conn) -> None:
     assert conn.execute("select count(*) from bill_act where bill_id = %s", (waiting,)).fetchone()[0] == 0
 
     again = link_bills(conn, now)
-    assert (again.linked, again.already) == (0, 1)
+    assert (again.linked, again.already - base.already) == (0, 1)
