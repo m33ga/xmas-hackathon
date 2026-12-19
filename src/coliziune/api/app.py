@@ -80,7 +80,7 @@ def create_app(
         pool.close()
 
     app = FastAPI(
-        title="Coliziune",
+        title="OpenLex",
         version=__version__,
         lifespan=lifespan,
         docs_url=f"{PREFIX}/docs",
