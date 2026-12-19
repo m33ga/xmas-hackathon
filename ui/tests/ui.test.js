@@ -276,7 +276,7 @@ test("JSON authorization errors are preserved without static fallback", async ()
 test("register controls work without inventing review or legal status", async (t) => {
   const { w, doc, wait } = await mount(t);
   await wait(/Codul fiscal/);
-  assert.equal(doc.querySelector(".brand").textContent, "Coliziune");
+  assert.equal(doc.querySelector(".brand").textContent, "OpenLex");
   assert.equal(doc.querySelector("img"), null);
   assert.equal(doc.querySelectorAll(".register-entry").length, 1);
   assert.match(doc.querySelector(".register-entry").textContent, /18 decembrie 2026/);
