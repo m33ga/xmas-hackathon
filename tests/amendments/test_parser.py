@@ -1,0 +1,233 @@
+"""Amendment parser on real amending wording (bills 261/2026 and 363/2026 on parlament.md).
+
+The expected operations below were checked by hand against the bill texts in `texts/`. They are the
+labelled sample for the parser's automatic share and error rate (see `test_labelled_sample_report`).
+"""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from coliziune.amendments import ParseContext, parse
+from coliziune.contracts import ChangeSet, ParseResult
+
+DATA = Path(__file__).parent / "texts"
+FIXTURES = Path(__file__).parents[1] / "fixtures" / "changesets"
+
+BILL_261 = ParseContext(source_act="proiect-2026-261")
+CP = ParseContext(source_act="lege-2024-1", act="cp")
+
+BILL_261_ART_I = [
+    ("art. I pct. 1", "substitute", "md/cp/art-21/alin-3", None),
+    ("art. I pct. 1", "substitute", "md/cp/art-21/alin-4", None),
+    ("art. I pct. 1", "insert", "md/cp/art-21/alin-6", "md/cp/art-21/alin-5"),
+    ("art. I pct. 2", "substitute", "md/cp/art-34/alin-1", None),
+    ("art. I pct. 2", "insert", "md/cp/art-34/alin-6", "md/cp/art-34/alin-5"),
+    ("art. I pct. 3", "substitute", "md/cp/art-60/alin-1", None),
+    ("art. I pct. 4", "replace", "md/cp/art-63", None),
+    ("art. I pct. 5", "replace", "md/cp/art-73/alin-1", None),
+    ("art. I pct. 5", "insert", "md/cp/art-73/alin-3", "md/cp/art-73/alin-2"),
+    ("art. I pct. 6", "insert", "md/cp/art-73-1", "md/cp/art-73"),
+    ("art. I pct. 6", "insert", "md/cp/art-73-2", "md/cp/art-73-1"),
+    ("art. I pct. 6", "insert", "md/cp/art-73-3", "md/cp/art-73-2"),
+    ("art. I pct. 6", "insert", "md/cp/art-73-4", "md/cp/art-73-3"),
+    ("art. I pct. 6", "insert", "md/cp/art-73-5", "md/cp/art-73-4"),
+    ("art. I pct. 7", "insert", "md/cp/art-75/alin-4", "md/cp/art-75/alin-3"),
+    ("art. I pct. 7", "insert", "md/cp/art-75/alin-5", "md/cp/art-75/alin-4"),
+    ("art. I pct. 8", "insert", "md/cp/art-111-1", "md/cp/art-111"),
+    ("art. I pct. 9", "append_words", "md/cp/art-112/alin-1/lit-b", None),
+    ("art. I pct. 10", "substitute", "md/cp/art-134-21/alin-1", None),
+    ("art. I pct. 11", "insert", "md/cp/art-134-28", "md/cp/art-134-27"),
+    ("art. I pct. 13", "substitute", "md/cp/art-176-1/alin-2", None),
+    ("art. I pct. 14", "insert", "md/cp/art-243/alin-3/lit-a-1", "md/cp/art-243/alin-3/lit-a"),
+    ("art. I pct. 15", "append_words", "md/cp/art-284/alin-1", None),
+    ("art. I pct. 15", "append_words", "md/cp/art-284/alin-2", None),
+    ("art. I pct. 15", "append_words", "md/cp/art-284/alin-3", None),
+    ("art. I pct. 16", "append_words", "md/cp/art-333/alin-1", None),
+    ("art. I pct. 16", "append_words", "md/cp/art-333/alin-2", None),
+    ("art. I pct. 16", "append_words", "md/cp/art-333/alin-3", None),
+    ("art. I pct. 16", "append_words", "md/cp/art-333/alin-4", None),
+    ("art. I pct. 17", "append_words", "md/cp/art-334/alin-1", None),
+    ("art. I pct. 17", "substitute", "md/cp/art-334/alin-2", None),
+    ("art. I pct. 17", "substitute", "md/cp/art-334/alin-3", None),
+    ("art. I pct. 17", "substitute", "md/cp/art-334/alin-4", None),
+    ("art. I pct. 18", "substitute", "md/cp/art-346", None),
+    ("art. I pct. 18", "append_words", "md/cp/art-346", None),
+]
+
+BILL_261_ART_III_XI = [
+    ("art. IV", "insert", "md/lege-2007-121/art-26/alin-1/lit-g-1", "md/lege-2007-121/art-26/alin-1/lit-g"),
+    ("art. V pct. 1", "substitute", "md/lege-2007-220/art-19/alin-1/lit-f", None),
+    ("art. V pct. 2", "substitute", "md/lege-2007-220/art-33/alin-1/lit-q-2", None),
+    ("art. VI", "insert", "md/lege-2008-179/art-8-1/lit-f", "md/lege-2008-179/art-8-1/lit-e"),
+    ("art. VII", "insert", "md/lege-2011-160/art-11/alin-1/lit-f", "md/lege-2011-160/art-11/alin-1/lit-e"),
+    ("art. VIII", "insert", "md/lege-2014-161/art-27/alin-2-1", "md/lege-2014-161/art-27/alin-2"),
+    ("art. IX", "replace", "md/lege-2018-121/art-29/alin-1", None),
+    ("art. X", "insert", "md/lege-2025-325/art-58/alin-1-1", "md/lege-2025-325/art-58/alin-1"),
+]
+
+
+def _read(name: str) -> str:
+    return (DATA / name).read_text(encoding="utf-8")
+
+
+def _summary(result: ParseResult) -> list[tuple[str, str, str, str | None]]:
+    return [
+        (op.source.unit if op.source else "", op.op, op.target, op.position.after if op.position else None)
+        for op in result.ops
+    ]
+
+
+def test_bill_261_criminal_code_part() -> None:
+    result = parse(_read("bill-261-2026-art-I.txt"), BILL_261)
+    assert _summary(result) == BILL_261_ART_I
+    assert [u.reason for u in result.unparsed] == [
+        "heading change: contract 3 has no operation for a heading"
+    ]
+    assert (
+        "dispoziția alineatului (1)" in result.unparsed[0].quote
+    )  # the second change of point 12 is kept too
+
+
+def test_bill_261_other_acts() -> None:
+    result = parse(_read("bill-261-2026-art-III-XI.txt"), BILL_261)
+    assert _summary(result) == BILL_261_ART_III_XI
+    assert len(result.unparsed) == 5
+    assert {u.reason for u in result.unparsed} == {"act not in the act codes table: Codul de executare"}
+    assert result.unparsed[0].quote.startswith("Articolul 284: se completează cu alineatul (1¹)")
+
+
+def test_bill_363_matches_its_change_set_fixture() -> None:
+    fixture = ChangeSet.model_validate_json((FIXTURES / "bill-363-2026.json").read_text(encoding="utf-8"))
+    result = parse(_read("bill-363-2026.txt"), ParseContext(source_act="proiect-2026-363"))
+    assert result.unparsed == []
+    strip_quote = {"source": {"quote"}}
+    assert [op.model_dump(exclude=strip_quote) for op in result.ops] == [
+        op.model_dump(exclude=strip_quote) for op in fixture.ops
+    ]
+
+
+def test_every_op_keeps_its_source() -> None:
+    result = parse(_read("bill-261-2026-art-I.txt"), BILL_261)
+    op = result.ops[0]
+    assert op.confidence == "rule"
+    assert op.source is not None
+    assert op.source.act == "proiect-2026-261"
+    assert op.source.quote.startswith("La articolul 21: la alineatul (3) cuvintele „cu excepția")
+
+
+def test_words_substituted() -> None:
+    result = parse(_read("bill-261-2026-art-I.txt"), BILL_261)
+    op = next(o for o in result.ops if o.target == "md/cp/art-176-1/alin-2")
+    assert op.find == "Negarea sau contestarea în public"
+    assert op.text == "Negarea, contestarea, încuviințarea, justificarea sau minimizarea vădită, în public"
+
+
+def test_words_added_after_words_become_a_substitution() -> None:
+    result = parse(_read("bill-261-2026-art-I.txt"), BILL_261)
+    op = next(o for o in result.ops if o.target == "md/cp/art-134-21/alin-1")
+    assert (op.op, op.find) == ("substitute", "religie sau convingeri religioase")
+    assert op.text == "religie sau convingeri religioase, descendență"
+
+
+def test_sanction_completed_appends_words() -> None:
+    result = parse(_read("bill-261-2026-art-I.txt"), BILL_261)
+    op = next(o for o in result.ops if o.target == "md/cp/art-284/alin-2")
+    assert op.op == "append_words"
+    assert op.text == (
+        ", iar persoana juridică se pedepsește cu amendă în mărime de la 15000 la 20000 de unități "
+        "convenționale, cu lichidarea persoanei juridice"
+    )
+
+
+def test_inserted_articles_are_cut_at_their_headings() -> None:
+    result = parse(_read("bill-261-2026-art-I.txt"), BILL_261)
+    texts = {o.target: o.text for o in result.ops if o.op == "insert"}
+    assert texts["md/cp/art-73-3"].startswith("Articolul 73³. Plasarea sub supraveghere judiciară")
+    assert "Articolul 73⁴" not in texts["md/cp/art-73-3"]
+    assert texts["md/cp/art-134-28"].splitlines()[0] == "Articolul 134²⁸. Cifra totală de afaceri"
+
+
+def test_single_replace_with_context_act() -> None:
+    text = "La articolul 326, alineatul (1) va avea următorul cuprins:\n„(1) Pretinderea ... până la 5 ani.”"
+    result = parse(text, CP)
+    assert [(o.op, o.target, o.text) for o in result.ops] == [
+        ("replace", "md/cp/art-326/alin-1", "(1) Pretinderea ... până la 5 ani.")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "targets"),
+    [
+        ("La articolul 326, alineatul (3) se abrogă.", ["md/cp/art-326/alin-3"]),
+        (
+            "La articolul 326, alineatele (2) și (3) se abrogă.",
+            ["md/cp/art-326/alin-2", "md/cp/art-326/alin-3"],
+        ),
+        (
+            "La articolul 16 alineatul (3), literele b)-d) se abrogă.",
+            [f"md/cp/art-16/alin-3/lit-{x}" for x in "bcd"],
+        ),
+        ("Articolul 106¹ se abrogă.", ["md/cp/art-106-1"]),
+    ],
+)
+def test_repeal(text: str, targets: list[str]) -> None:
+    result = parse(text, CP)
+    assert [(o.op, o.target) for o in result.ops] == [("repeal", t) for t in targets]
+
+
+def test_words_deleted_with_guillemets() -> None:
+    result = parse("La articolul 90 din Legea nr. 100/2017, cuvintele «în termen» se exclud.", CP)
+    assert [(o.op, o.target, o.find) for o in result.ops] == [
+        ("delete_words", "md/lege-2017-100/art-90", "în termen")
+    ]
+
+
+def test_first_unit_cannot_be_placed() -> None:
+    result = parse("Articolul 5 se completează cu alineatul (1) cu următorul cuprins:\n„(1) Text.”", CP)
+    assert result.ops == []
+    assert "first unit" in result.unparsed[0].reason
+
+
+def test_unclosed_quote_is_not_guessed() -> None:
+    result = parse("Articolul 5 va avea următorul cuprins:\n„Articolul 5. Titlu\n(1) Text.", CP)
+    assert result.ops == []
+    assert "never closed" in result.unparsed[0].reason
+
+
+def test_unknown_formula_goes_to_unparsed() -> None:
+    result = parse("La articolul 5, alineatul (2) se modifică în mod corespunzător.", CP)
+    assert result.ops == []
+    assert result.unparsed[0].reason == "no known formula"
+
+
+def test_final_provisions_are_skipped() -> None:
+    text = "Art. II. \u2013 Prezenta lege intră în vigoare la data publicării în Monitorul Oficial."
+    assert parse(text, CP) == ParseResult()
+
+
+def test_cedilla_is_normalised() -> None:
+    result = parse("La articolul 5, cuvintele „şase” se substituie cu cuvintele „ţară”.", CP)
+    assert (result.ops[0].find, result.ops[0].text) == ("șase", "țară")
+
+
+def test_labelled_sample_report() -> None:
+    """Automatic share and error rate on the labelled sample; printed with `pytest -s`."""
+    results = [
+        (parse(_read("bill-261-2026-art-I.txt"), BILL_261), BILL_261_ART_I),
+        (parse(_read("bill-261-2026-art-III-XI.txt"), BILL_261), BILL_261_ART_III_XI),
+        (parse(_read("bill-363-2026.txt"), ParseContext(source_act="proiect-2026-363")), None),
+    ]
+    parsed_quotes = {op.source.quote for result, _ in results for op in result.ops if op.source}
+    unparsed = sum(len(result.unparsed) for result, _ in results)
+    wrong = sum(_summary(result) != labels for result, labels in results if labels is not None)
+    report = {
+        "instructions": len(parsed_quotes) + unparsed,
+        "parsed": len(parsed_quotes),
+        "unparsed": unparsed,
+        "automatic_share": round(len(parsed_quotes) / (len(parsed_quotes) + unparsed), 3),
+        "wrong_ops": wrong,
+    }
+    print(json.dumps(report))
+    assert wrong == 0
