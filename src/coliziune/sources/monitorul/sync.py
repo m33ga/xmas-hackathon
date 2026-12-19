@@ -110,7 +110,8 @@ def sync_gazette(
 ) -> SyncStats:
     """Bring `gazette_issue` and the raw store up to date for issues published `since`..`until`.
 
-    Needs an autocommit connection.
+    With an autocommit connection each issue is committed on its own; inside an open transaction each
+    issue is a savepoint, and the caller decides.
     """
     now = now or datetime.now(UTC)
     stats = SyncStats(since=since.isoformat(), until=until.isoformat())

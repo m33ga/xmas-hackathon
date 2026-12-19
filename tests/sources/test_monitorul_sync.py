@@ -65,11 +65,14 @@ class FakeGazette:
 
 @pytest.fixture
 def conn():
-    with connect(autocommit=True) as connection:
+    # One transaction, rolled back at the end: the per-issue transactions of the sync become savepoints,
+    # and issues a developer has really fetched (1510, 3064) are left as they were.
+    with connect() as connection:
         apply_migrations(connection)
+        connection.commit()
         connection.execute("delete from gazette_issue where id in (1510, 3064, 9999)")
         yield connection
-        connection.execute("delete from gazette_issue where id in (1510, 3064, 9999)")
+        connection.rollback()
 
 
 @pytest.mark.integration
