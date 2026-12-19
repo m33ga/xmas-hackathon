@@ -1017,3 +1017,39 @@ def ops_seed_demo(
         conn.commit()
     for line in report:
         typer.echo(line)
+
+
+@ops_app.command("backfill")
+def ops_backfill(
+    amendments: Annotated[
+        Path, typer.Option("--list", help="The amending laws to fetch", exists=True)
+    ] = Path("config/backfill/cp.yaml"),
+    gap: Annotated[
+        bool, typer.Option(help="Also fetch the laws after the list, up to the stored issues (slow)")
+    ] = True,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Print the steps, run nothing")] = False,
+) -> None:
+    """Fetch the gazette issues that amended the Criminal Code since 2009, then rebuild and index it.
+
+    One-time and optional (hours with --gap); safe to stop and run again. Logged as a `backfill`
+    pipeline_run.
+    """
+    import json
+
+    from coliziune.ops.backfill import JOB, backfill_schedule, load_list
+    from coliziune.ops.daily import run_daily
+
+    listed = load_list(amendments)
+    with connect(autocommit=True) as conn:
+        row = conn.execute(
+            "select min(published_on) from gazette_issue where published_on > %s", (listed.listed_until,)
+        ).fetchone()
+        schedule = backfill_schedule(listed, gap=gap, gap_until=row[0] if row else None)
+        if dry_run:
+            for step in schedule.steps:
+                typer.echo(f"{step.name}: coliziune {step.run}")
+            return
+        results = run_daily(conn, schedule, job=JOB)
+    typer.echo(json.dumps(results, ensure_ascii=False, indent=2))
+    if any(r["outcome"] == "failed" for r in results.values()):
+        raise typer.Exit(1)
