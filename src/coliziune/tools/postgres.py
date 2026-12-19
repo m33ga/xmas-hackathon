@@ -95,6 +95,22 @@ class PostgresStore:
         ).fetchall()
         return [_version(row) for row in rows]
 
+    def versions_mentioning(self, stems: list[str], as_of: date, act: str | None) -> list[ProvisionVersion]:
+        """Versions in force whose folded text contains every stem."""
+        rows = self._conn.execute(
+            f"""
+            select {_VERSION_COLUMNS_OF_V}
+            from provision_version v
+            join provision p on p.id = v.provision_id
+            where v.valid_from <= %(as_of)s and (v.valid_to is null or v.valid_to > %(as_of)s)
+              and (%(act)s::text is null or p.act_id = %(act)s)
+              and unaccent(ro_fold(lower(v.text))) like all (%(patterns)s)
+            order by p.act_id, v.provision_id
+            """,
+            {"as_of": as_of, "act": act, "patterns": [f"%{stem}%" for stem in stems]},
+        ).fetchall()
+        return [_version(row) for row in rows]
+
     def references_around(self, provision_id: str) -> list[Reference]:
         """References whose target is the provision, a unit around it or a unit inside it."""
         rows = self._conn.execute(

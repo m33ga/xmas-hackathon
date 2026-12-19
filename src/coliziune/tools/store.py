@@ -116,6 +116,11 @@ class Store(Protocol):
         `get_definitions` decides which ones define the term asked."""
         ...
 
+    def versions_mentioning(self, stems: list[str], as_of: date, act: str | None) -> list[ProvisionVersion]:
+        """Versions in force whose folded text contains every one of these word stems (a quick filter:
+        callers check that the words form the phrase they look for)."""
+        ...
+
     def search_text(self, query: str, as_of: date, act: str | None, limit: int) -> list[TextMatch]:
         """Full-text search over the versions in force on `as_of`, best first, at most `limit`.
 
@@ -200,6 +205,15 @@ class MemoryStore:
             version
             for _, version, _ in self._in_force(as_of, act)
             if fulltext.DEFINITION_HINT_RE.search(fulltext.fold(version.text))
+        ]
+        return sorted(found, key=lambda version: document_order(self, version.provision_id))
+
+    def versions_mentioning(self, stems: list[str], as_of: date, act: str | None) -> list[ProvisionVersion]:
+        """Versions in force whose folded text contains every stem, in the order of the law."""
+        found = [
+            version
+            for _, version, _ in self._in_force(as_of, act)
+            if all(stem in fulltext.fold(version.text) for stem in stems)
         ]
         return sorted(found, key=lambda version: document_order(self, version.provision_id))
 
