@@ -52,6 +52,7 @@ class SyncStats:
     changed: int = 0
     unchanged: int = 0
     pdfs_stored: int = 0
+    skipped_without_laws: int = 0
     no_document: list[str] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)
 
@@ -107,11 +108,15 @@ def sync_gazette(
     now: datetime | None = None,
     limit: int | None = None,
     refetch: bool = False,
+    laws_only: bool = False,
 ) -> SyncStats:
     """Bring `gazette_issue` and the raw store up to date for issues published `since`..`until`.
 
     With an autocommit connection each issue is committed on its own; inside an open transaction each
     issue is a savepoint, and the caller decides.
+
+    With `laws_only`, an issue whose contents hold no law in Part I keeps its listing but not its PDF, for
+    a faster backfill of what consolidation needs; a later sync without it fetches the rest.
     """
     now = now or datetime.now(UTC)
     stats = SyncStats(since=since.isoformat(), until=until.isoformat())
@@ -124,7 +129,9 @@ def sync_gazette(
                 stats.listed += 1
                 try:
                     with conn.transaction():
-                        _sync_issue(conn, gazette, store, issue, known.get(issue.id), now, refetch, stats)
+                        _sync_issue(
+                            conn, gazette, store, issue, known.get(issue.id), now, refetch, stats, laws_only
+                        )
                 except (GazetteError, psycopg.Error, ValueError, OSError) as error:
                     log.warning("issue %s failed: %s", issue.id, error)
                     stats.failed.append(f"{issue.id}: {type(error).__name__}: {error}")
@@ -132,6 +139,11 @@ def sync_gazette(
             log.warning("listing %s..%s failed: %s", start, end, error)
             stats.failed.append(f"listing {start.isoformat()}..{end.isoformat()}: {error}")
     return stats
+
+
+def has_law(issue: ListedIssue) -> bool:
+    """Whether the issue's contents list a law (`Lege ...`) in Part I."""
+    return any(e.part in (1, None) and e.title.lower().startswith("lege") for e in issue.contents)
 
 
 def _known_issues(conn: psycopg.Connection) -> dict[int, Known]:
@@ -148,6 +160,7 @@ def _sync_issue(
     now: datetime,
     refetch: bool,
     stats: SyncStats,
+    laws_only: bool = False,
 ) -> None:
     list_hash = listing_hash(issue)
     if previous is None:
@@ -174,6 +187,9 @@ def _sync_issue(
         ),
     )
     if previous is not None and previous.source_sha256 and not refetch:
+        return
+    if laws_only and not has_law(issue):
+        stats.skipped_without_laws += 1
         return
     part = LAWS_PART if LAWS_PART in issue.parts else None
     location = gazette.locate_pdf(issue.id, part)

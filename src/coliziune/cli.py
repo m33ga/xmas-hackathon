@@ -302,6 +302,9 @@ def gazette_sync(
     limit: Annotated[int | None, typer.Option(help="Stop after this many listed issues")] = None,
     delay: Annotated[float, typer.Option(help="Seconds between requests to monitorul.gov.md")] = 1.0,
     refetch: Annotated[bool, typer.Option("--refetch", help="Download PDFs again even when stored")] = False,
+    laws_only: Annotated[
+        bool, typer.Option("--laws-only", help="Download only issues that hold a law in Part I")
+    ] = False,
     raw_dir: Annotated[
         Path | None, typer.Option(help="Raw store folder (default RAW_DIR or data/raw)")
     ] = None,
@@ -330,7 +333,7 @@ def gazette_sync(
         first = parse_day(since, "--since") if since else gazette.default_since(conn)
         last = parse_day(until, "--until") if until else date.today()
         stats = gazette.sync_gazette(
-            conn, client, store, since=first, until=last, limit=limit, refetch=refetch
+            conn, client, store, since=first, until=last, limit=limit, refetch=refetch, laws_only=laws_only
         )
         run.stats = stats.as_dict()
         from coliziune.sources.monitorul.bill_links import link_bills
