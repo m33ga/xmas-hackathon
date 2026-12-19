@@ -369,3 +369,20 @@ def test_build_save_and_reload_revisions(conn) -> None:
         "select bill_id from change_set where id = 'bill-999-1999' and revision = 2"
     ).fetchone()
     assert row[0] == bill_id
+
+
+@pytest.mark.parametrize(
+    ("in_force", "find"),
+    [
+        ("se pedepsește cu închisoare de pînă la 5 ani.", "de până la 5 ani"),  # printed before 1993
+        ("se pedepsește cu închisoare de până la 5 ani.", "de pînă la 5 ani"),  # a bill in the old spelling
+    ],
+)
+def test_words_are_found_in_either_spelling(in_force: str, find: str) -> None:
+    corpus = InMemoryCorpus()
+    corpus.add("md/cp/art-334/alin-2", f"(2) Aceeași acțiune {in_force}", date(2009, 4, 14))
+    op = AmendmentOp(
+        target="md/cp/art-334/alin-2", op="substitute", find=find, text="de până la 3 ani", confidence="rule"
+    )
+    resolved, rejected = resolve_ops([op], corpus, BASE)
+    assert (resolved, rejected) == ([op], [])
