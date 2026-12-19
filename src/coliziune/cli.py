@@ -487,3 +487,37 @@ def ops_tunnel(
         typer.echo("stopping ngrok")
     finally:
         tunnel.stop()
+
+
+corpus_app = typer.Typer(help="The corpus: versioned provisions of the codes.", no_args_is_help=True)
+app.add_typer(corpus_app, name="corpus")
+
+
+@corpus_app.command("rebuild")
+def corpus_rebuild(
+    act: Annotated[str, typer.Option(help="Act code, e.g. cp")] = "cp",
+    raw_dir: Annotated[
+        Path | None, typer.Option(help="Raw store folder (default RAW_DIR or data/raw)")
+    ] = None,
+) -> None:
+    """Rebuild an act from its stored republication: provisions and references; logs a pipeline_run."""
+    import json
+
+    from coliziune.corpus import rebuild as corpus
+    from coliziune.db import record_run
+    from coliziune.sources.raw import RawStore, raw_root
+
+    store = RawStore(raw_dir or raw_root())
+    with connect(autocommit=True) as conn, record_run(conn, corpus.JOB) as run:
+        try:
+            stats = corpus.rebuild(conn, store, act)
+        except (corpus.MissingSource, ValueError) as error:
+            run.error = str(error)
+            typer.echo(f"error: {error}", err=True)
+            raise typer.Exit(1) from None
+        run.stats = stats.as_dict()
+        if stats.problems:
+            run.error = f"{len(stats.problems)} parse problem(s)"
+    typer.echo(json.dumps(run.stats, ensure_ascii=False, indent=2))
+    if stats.problems:
+        raise typer.Exit(1)
