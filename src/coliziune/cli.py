@@ -198,6 +198,33 @@ def models_list() -> None:
         typer.echo(f"{entry.id}\t{entry.tool_calling}\t{entry.endpoint}\t{entry.model}{default}")
 
 
+@models_app.command("check")
+def models_check(
+    model: Annotated[str | None, typer.Option(help="Model id (default: the registry's default)")] = None,
+) -> None:
+    """Check that a model's server answers and has the model loaded. Exits 1 if not."""
+    from coliziune.harness import load_models
+    from coliziune.harness.errors import ModelUnavailable
+    from coliziune.harness.registry import served_models
+
+    registry = load_models()
+    entry = registry.get(_model_id(registry, model))
+    try:
+        served = served_models(entry)
+    except ModelUnavailable as error:
+        typer.echo(f"error: {error}. Is the model server running?", err=True)
+        raise typer.Exit(1) from None
+    if entry.model not in served:
+        listed = ", ".join(served) or "none"
+        typer.echo(
+            f"error: {entry.endpoint} does not serve {entry.model!r} (model {entry.id!r}); "
+            f"it serves: {listed}. Load the model, e.g. `lms load <name>`, or fix `model` in the registry.",
+            err=True,
+        )
+        raise typer.Exit(1)
+    typer.echo(f"ok: {entry.id} -> {entry.model} at {entry.endpoint}")
+
+
 @models_app.command("fake")
 def models_fake(
     port: Annotated[int, typer.Option(help="Port to listen on")] = 1235,
