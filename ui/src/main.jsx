@@ -709,7 +709,7 @@ function VersionHistory({ versions, id, date }) {
 }
 
 const severities = { high: "Ridicat", medium: "Mediu", low: "Scăzut" };
-const findingSource = { check: "Regulă fixă", model: "Model" };
+const findingSource = { check: "Verificare automată", model: "Model" };
 // One reference per provision version: a bare id is left out when the same list cites a dated version
 // of it (`art-134-25` and `art-134-25@2026-12-19` are the same article, shown once, with its date).
 const uniqueReferences = (values) => {
@@ -752,9 +752,20 @@ function Evidence({ value, date }) {
         <Load path={provisionPath(id) + "?as_of=" + encode(asOf)} optional>
           {(record) => (
             <>
+              {version && record.version && record.version !== value && (
+                <p className="note citation-mismatch">
+                  Versiunea citată nu există în corpus. Este afișată versiunea
+                  în vigoare la acea dată, din {formatDate(record.valid_from)}.
+                </p>
+              )}
               {record.heading && <h4>{record.heading}</h4>}
               {record.text ? (
                 <blockquote>{record.text}</blockquote>
+              ) : record.text === "" ? (
+                <p>
+                  Abrogat: versiunea din {formatDate(record.valid_from || asOf)}{" "}
+                  nu are text.
+                </p>
               ) : (
                 <p>Text indisponibil în răspuns.</p>
               )}
@@ -771,36 +782,43 @@ function Evidence({ value, date }) {
 
 function FindingEvidence({ finding, baseDate }) {
   const [open, setOpen] = useState(false);
-  const references = uniqueReferences([
-    finding.target,
-    ...(Array.isArray(finding.citations) ? finding.citations : []),
-  ]);
+  const citations = uniqueReferences(
+    Array.isArray(finding.citations) ? finding.citations : [],
+  );
   return (
     <div className="evidence">
-      {references.length > 0 && (
-        <div className="refs">
-          {references.map((value) => (
-            <Cite value={value} date={baseDate} key={value} />
-          ))}
+      {typeof finding.target === "string" && finding.target && (
+        <div className="refs finding-target">
+          <span className="mute small">Prevederea vizată</span>
+          <Cite value={finding.target} date={baseDate} />
         </div>
       )}
-      <details
-        className="finding-evidence"
-        onToggle={(event) => setOpen(event.currentTarget.open)}
-      >
-        <summary>
-          Textul dispozițiilor citate
-          {references.length > 0 && " · " + references.length}
-        </summary>
-        {open &&
-          (references.length ? (
-            references.map((value) => (
-              <Evidence value={value} date={baseDate} key={value} />
-            ))
-          ) : (
-            <p>Analiza nu a furnizat referințe.</p>
-          ))}
-      </details>
+      {citations.length > 0 ? (
+        <>
+          <div className="refs finding-sources">
+            <span className="mute small">Surse citate</span>
+            {citations.map((value) => (
+              <Cite value={value} date={baseDate} key={value} />
+            ))}
+          </div>
+          <details
+            className="finding-evidence"
+            onToggle={(event) => setOpen(event.currentTarget.open)}
+          >
+            <summary>Textul surselor citate · {citations.length}</summary>
+            {open &&
+              citations.map((value) => (
+                <Evidence value={value} date={baseDate} key={value} />
+              ))}
+          </details>
+        </>
+      ) : (
+        <p className="unsourced">
+          <span className="pill p-warn">Fără sursă</span>
+          Constatarea nu citează nicio versiune a legii. Verificați-o înainte de
+          a o folosi.
+        </p>
+      )}
     </div>
   );
 }
