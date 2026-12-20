@@ -8,8 +8,12 @@ Each chunk is prefixed with its law, article and caption so it makes sense alone
 (empty text) get no chunk. The full-text vector uses the `ro_unaccent` configuration over `ro_fold`.
 
 `--changed-only` indexes the versions that have no chunk yet; otherwise every chunk is rebuilt.
+
+Vectors are kept in `embedding_cache`, keyed by the embedding model and the exact chunk text, so text that
+is indexed again (after a `corpus rebuild`, which writes every version again) is not embedded again.
 """
 
+import hashlib
 import logging
 from dataclasses import asdict, dataclass, field
 from typing import Any
@@ -49,6 +53,8 @@ class IndexStats:
     act: str | None = None
     changed_only: bool = False
     chunks: int = 0
+    embedded: int = 0  # chunks whose text went to the embedding model
+    reused: int = 0  # chunks whose vector came from embedding_cache
     failed: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
@@ -85,10 +91,11 @@ def index_corpus(
                     (act,),
                 )
         rows = conn.execute(_PARAGRAPHS, {"act": act, "changed_only": changed_only}).fetchall()
+    model = getattr(embedder, "model", "") or ""
     for start in range(0, len(rows), BATCH):
         batch = rows[start : start + BATCH]
         texts = [f"{chunk_label(pid, title, heading)}\n{text}" for pid, _, text, title, heading in batch]
-        vectors = embedder.embed(texts)
+        vectors = _vectors(conn, embedder, model, texts, stats)
         with conn.transaction(), conn.cursor() as cur:
             cur.executemany(
                 "insert into chunk (provision_id, valid_from, text, tsv, embedding)"
@@ -96,10 +103,37 @@ def index_corpus(
                 " on conflict (provision_id, valid_from) do update set text = excluded.text,"
                 " tsv = excluded.tsv, embedding = excluded.embedding",
                 [
-                    (pid, valid_from, text, text, as_pgvector(vector))
+                    (pid, valid_from, text, text, vector)
                     for (pid, valid_from, *_), text, vector in zip(batch, texts, vectors, strict=True)
                 ],
             )
         stats.chunks += len(batch)
         log.info("indexed %d/%d chunks", stats.chunks, len(rows))
     return stats
+
+
+def _vectors(
+    conn: psycopg.Connection, embedder: Embedder, model: str, texts: list[str], stats: IndexStats
+) -> list[str]:
+    """pgvector literals for `texts`: from embedding_cache where known, otherwise embedded and cached."""
+    shas = [hashlib.sha256(text.encode("utf-8")).hexdigest() for text in texts]
+    known = dict(
+        conn.execute(
+            "select text_sha256, embedding::text from embedding_cache"
+            " where model = %s and text_sha256 = any(%s)",
+            (model, shas),
+        ).fetchall()
+    )
+    missing = [i for i, sha in enumerate(shas) if sha not in known]
+    if missing:
+        fresh = [as_pgvector(v) for v in embedder.embed([texts[i] for i in missing])]
+        with conn.transaction(), conn.cursor() as cur:
+            cur.executemany(
+                "insert into embedding_cache (model, text_sha256, embedding) values (%s, %s, %s::vector)"
+                " on conflict (model, text_sha256) do nothing",
+                [(model, shas[i], vector) for i, vector in zip(missing, fresh, strict=True)],
+            )
+        known.update({shas[i]: vector for i, vector in zip(missing, fresh, strict=True)})
+    stats.embedded += len(missing)
+    stats.reused += len(texts) - len(missing)
+    return [known[sha] for sha in shas]
