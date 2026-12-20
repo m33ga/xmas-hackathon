@@ -23,7 +23,9 @@ from pydantic import BaseModel, Field
 from coliziune.db.runs import record_run
 
 JOB = "daily"
+BOOTSTRAP_JOB = "bootstrap"
 DEFAULT_SCHEDULE = Path("config/schedule.yaml")
+BOOTSTRAP_SCHEDULE = Path("config/bootstrap.yaml")
 DEFAULT_LOG_DIR = Path("data/logs")
 
 Outcome = Literal["ok", "failed", "skipped", "unavailable"]
@@ -96,26 +98,33 @@ def run_daily(
     log_dir: Path = DEFAULT_LOG_DIR,
     runner: Runner = run_process,
     cli: Any = None,
+    job: str = JOB,
 ) -> dict[str, dict[str, str]]:
-    """Run every step in order. Returns {step: {outcome, detail, log}}; logged as a `daily` pipeline_run."""
+    """Run every step in order. Returns {step: {outcome, detail, log}}; logged as a `job` pipeline_run."""
     if cli is None:
         from coliziune.cli import app
 
         cli = typer.main.get_command(app)
     day = log_dir / date.today().isoformat()
     results: dict[str, dict[str, str]] = {}
-    with record_run(conn, JOB) as run:
+    with record_run(conn, job) as run:
         run.stats = results
         for step in schedule.steps:
             blocked = [n for n in step.needs if results.get(n, {}).get("outcome") != "ok"]
             log = day / f"{step.name}.log"
+            started = time.monotonic()
             if not available(step.run, cli):
                 result = StepResult("unavailable", f"no command 'coliziune {step.run}' yet")
             elif blocked:
                 result = StepResult("skipped", f"needs {', '.join(blocked)}")
             else:
                 result = runner(step, log)
-            results[step.name] = {"outcome": result.outcome, "detail": result.detail, "log": str(log)}
+            results[step.name] = {
+                "outcome": result.outcome,
+                "detail": result.detail,
+                "log": str(log),
+                "seconds": f"{time.monotonic() - started:.0f}",
+            }
         failed = [name for name, r in results.items() if r["outcome"] == "failed"]
         if failed:
             run.error = f"failed: {', '.join(failed)}"

@@ -54,7 +54,7 @@ Add an entry to `config/models.yaml` (contract 8 in docs/contracts.md). `model` 
 
 ```yaml
   - id: qwen3-4b-2507-q4
-    endpoint: http://localhost:1234/v1
+    endpoint: http://127.0.0.1:1234/v1
     model: qwen/qwen3-4b-2507
     tool_calling: native      # or structured: prompted JSON actions, for models whose tool calls are unreliable
     context: 32768            # the context you load the model with
@@ -81,13 +81,31 @@ docker compose up -d --wait     # Postgres 16 with pgvector on 127.0.0.1:5432
 uv run coliziune db migrate
 ```
 
-Rag and harness modes need the MCP tool server at `TOOLS_URL` (`.env`). Until the tools read Postgres, serve the corpus fixture from memory in its own terminal:
+Load the embedding model next to the chat model; search and the corpus index use it (`EMBEDDINGS_URL` and `EMBEDDINGS_MODEL` in `.env` default to LM Studio and the name it gives bge-m3):
 
 ```
-uv run coliziune tools serve --fake --http 8765
+lms get https://huggingface.co/ggml-org/bge-m3-Q8_0-GGUF -y
+lms load text-embedding-bge-m3 --gpu off -y        # on the CPU: the GPU stays free for the chat model
 ```
 
-`uv run python tests/harness/sample_tools.py --http 8765` is the smaller stand-in the harness tests use; unlike the fixture server it also has `run_checks`.
+On a Mac, or with another server (llama.cpp: `llama-server -m bge-m3-q8_0.gguf --embeddings --port 8081`), point `EMBEDDINGS_URL` at it and set `EMBEDDINGS_MODEL` to the name it expects (`bge-m3` for llama.cpp).
+
+Then fill the corpus once and check that everything answers:
+
+```
+uv run coliziune ops bootstrap     # gazette issues, corpus, index (config/bootstrap.yaml); about an hour
+uv run coliziune ops check         # db, model, tools, embeddings: exits 1 and says what to fix
+```
+
+The corpus is built in three layers: the 2009 republication (MO 72-74/2009), the State Register's consolidated text in force from 2019-01-12 (committed, see "Backup corpus" below), and every amending law published since then, replayed on top. So `ops bootstrap` fetches only the 2009 issue and the issues since 2019-01-12 that hold a law, not the years in between. On the reference PC, 2019-01 to 2022-09 took 11 minutes (166 PDFs) and one later year 26 minutes (83 PDFs, about 0.4 GB); the corpus steps take about 10 minutes and the index about 15. It is safe to stop and run again. From then on `ops daily` (`config/schedule.yaml`) fetches every new issue, rebuilds and indexes the corpus the same way, syncs bills, queues and runs their reviews and writes the static export.
+
+Rag and harness modes need the MCP tool server at `TOOLS_URL` (`.env`), over the corpus in Postgres:
+
+```
+uv run coliziune tools serve --http 8765
+```
+
+Without a corpus, `uv run coliziune tools serve --fake --http 8765` serves the fixture from memory, and `uv run python tests/harness/sample_tools.py --http 8765` is the smaller stand-in the harness tests use.
 
 ## 5. Run a review
 
@@ -156,7 +174,7 @@ ngrok prints the public `https://....ngrok-free.app` URL; the API is at `<url>/a
 
 ## Backup corpus
 
-The corpus comes from our gazette pipeline: `gazette sync`, then `corpus rebuild --act cp` (the 2009 republication and every amending law since). When that pipeline is unavailable or incomplete, for example before the gazette backfill reaches recent years, load the backup corpus instead:
+The corpus comes from our gazette pipeline (`gazette sync`) and the State Register snapshot. `corpus rebuild --act cp` alone replays every amending law since 2009 on the 2009 republication; `ops bootstrap` and `ops daily` put the snapshot in between instead. By hand:
 
 ```
 uv run coliziune corpus import-snapshot --act cp            # on top of the base text, or alone on an empty database
@@ -164,7 +182,30 @@ uv run coliziune corpus rebuild --act cp --base-only        # optional: the 2009
 uv run coliziune corpus import-snapshot --act cp --replay   # then the laws in force after 2019-01-12 from the stored gazette issues
 ```
 
-It adds the consolidated text of the Criminal Code as published in the State Register (Registrul de stat al actelor juridice), in force from 2019-01-12, committed in `corpus/snapshots/md-cp/`. Its versions are credited to the act `registru-2019-985` (kind `snapshot`), so they are never mistaken for our own consolidation. It is a fallback, not the source of truth, and is never scheduled. Running it again replaces only its own versions; it refuses to go under newer versions written by anything else. `--replay` then replays the amending laws in force after the snapshot's day on top of it (replacing earlier replays of those laws); it refuses after a full `corpus rebuild`, whose replay of the laws before 2019 it would overwrite. A later `corpus rebuild` replaces the act and drops the snapshot: import it again afterwards.
+It adds the consolidated text of the Criminal Code as published in the State Register (Registrul de stat al actelor juridice), in force from 2019-01-12, committed in `corpus/snapshots/md-cp/`. Its versions are credited to the act `registru-2019-985` (kind `snapshot`), so they are never mistaken for our own consolidation. `ops bootstrap` and `ops daily` build the corpus this way (base, snapshot, replay): replaying every law since 2009 on the 2009 text instead (`corpus rebuild --act cp`) applied 828 of 963 operations (86 %) on the reference PC, against 377 of 416 (91 %) for the laws after the snapshot. Running it again replaces only its own versions; it refuses to go under newer versions written by anything else. `--replay` then replays the amending laws in force after the snapshot's day on top of it (replacing earlier replays of those laws); it refuses after a full `corpus rebuild`, whose replay of the laws before 2019 it would overwrite. A later `corpus rebuild` replaces the act and drops the snapshot: import it again afterwards.
+
+## 8. Demo runbook
+
+The whole backend in one terminal, from a machine that went through sections 1 to 4:
+
+```
+uv run coliziune ops check                        # everything answers?
+uv run coliziune ops seed-demo                    # demo members (tokens print once) and two proposals, reviews queued
+uv run coliziune ops up --worker                  # tool server, API, review worker; add --tunnel for ngrok
+```
+
+`ops up` starts the tool server (at `TOOLS_URL`), the API on port 8000, the review worker (`reviews run-queue --watch 10 --max-priority 0`: manual proposals only) and, with `--tunnel`, `ops tunnel` with `NGROK_DOMAIN`. Each must answer its health check before the next starts; their logs stream with a name prefix (`tools |`, `api |`, `worker |`, `tunnel |`) and it prints the URLs. Ctrl+C, or any of them exiting, stops all of them. It refuses to start a service whose port is taken: stop the other copy first. Only one machine can hold the ngrok domain at a time.
+
+`ops seed-demo` is safe to run again: it adds only what is missing and never queues a second review of a proposal. It edits the text in force today (the maximum prison term of theft, art. 186, and of influence peddling, art. 326), through the same code as `POST /proposals`. Keep the printed tokens for the live part; `--rotate-tokens` gives the demo members new ones.
+
+The live scenario:
+
+1. Open the UI (GitHub Pages) with the API base set to the tunnel URL; the bills list and the demo proposals load without a login.
+2. Open a demo proposal: its change set, the amendment wording (`/render`) and its review with findings, citations and the risk score.
+3. As a demo member (token from `seed-demo`), submit a new proposal or a revision; the worker picks its review up within 10 seconds, and the review appears when done (on the reference PC a structured harness review of a real Criminal Code proposal took 4 to 16 minutes; seed the demo the day before so its reviews are done).
+4. Switch the model: `POST /reviews` with `{"change_set_id": "...", "model": "<another registry id>"}` queues a second review of the same revision.
+
+If the PC or the tunnel is down, point the UI at the static export instead (`ops export`, contract 9).
 
 ## Troubleshooting
 
@@ -176,3 +217,6 @@ It adds the consolidated text of the Criminal Code as published in the State Reg
 | A review takes minutes | The model is partly on the CPU (`lms ps`) or thinks a lot: lower the context, pick a smaller or non-thinking model. On a 6 GB GPU a 4B model takes under a minute for a structured harness review, about seven minutes native (see the table above) |
 | `error: model ... did not return a valid review` | The model never produced the review shape, or ran into the 4096-token answer cap (`MAX_OUTPUT_TOKENS`, the same for every model). Try `tool_calling: structured`, or another model |
 | `error: cannot reach the MCP tool server` | Start the tool server; check `TOOLS_URL` |
+| `ops check`: FAIL embeddings | `lms load text-embedding-bge-m3 --gpu off -y`; check `EMBEDDINGS_URL` and `EMBEDDINGS_MODEL` |
+| `ops up`: 127.0.0.1:8000 is already in use | Another `api serve` or `ops up` runs; stop it, or `ops up --port 8001` |
+| `ops daily`: reviews skipped, needs preflight | The model or the tool server did not answer; `data/logs/<date>/preflight.log` says which |

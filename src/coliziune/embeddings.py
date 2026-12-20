@@ -4,8 +4,9 @@ Chunks (`coliziune corpus index`) and search queries (`search_semantic`) must be
 so both use this module. The model is reached through an OpenAI-compatible `/v1/embeddings` endpoint, the
 same way chat models are: LM Studio serves bge-m3, and so does the llama.cpp server with its GGUF file.
 
-Settings (environment or `.env`): `EMBEDDINGS_URL` (default `http://127.0.0.1:8081/v1`) and
-`EMBEDDINGS_MODEL` (default `bge-m3`, the name the server expects).
+Settings (environment or `.env`): `EMBEDDINGS_URL` (default `http://127.0.0.1:1234/v1`: LM Studio, next to
+the chat model) and `EMBEDDINGS_MODEL` (default `text-embedding-bge-m3`, the name LM Studio gives
+https://huggingface.co/ggml-org/bge-m3-Q8_0-GGUF; set it to the name your server expects).
 """
 
 import math
@@ -18,8 +19,8 @@ from dotenv import load_dotenv
 
 DIMENSIONS = 1024
 """Width of the `chunk.embedding` column (contract 2)."""
-DEFAULT_URL = "http://127.0.0.1:8081/v1"
-DEFAULT_MODEL = "bge-m3"
+DEFAULT_URL = "http://127.0.0.1:1234/v1"
+DEFAULT_MODEL = "text-embedding-bge-m3"
 
 
 class EmbeddingError(Exception):

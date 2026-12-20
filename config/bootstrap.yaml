@@ -1,0 +1,34 @@
+# One-time setup of a fresh machine, run by `coliziune ops bootstrap` (safe to run again: stored issues
+# are not fetched twice). Then `coliziune ops daily` keeps everything current.
+#
+# The corpus is the 2009 republication (MO 72-74/2009), the State Register's consolidated text in force
+# from 2019-01-12 (committed in corpus/snapshots/md-cp/), and every amending law published since then,
+# replayed on top. So only the gazette issues since 2019-01-12 that hold a law are fetched, not the
+# years before (about 0.1 GB and a few minutes per year on the reference PC).
+steps:
+  - name: migrate
+    # New migrations from a `git pull` apply before any step reads the tables.
+    run: db migrate
+  - name: gazette-base
+    # The issue holding the Criminal Code republication the corpus starts from (MO 72-74/2009).
+    run: gazette sync --since 2009-04-14 --until 2009-04-14
+  - name: gazette-laws
+    # The laws since the State Register snapshot's day, up to today; the daily gazette step continues.
+    run: gazette sync --laws-only --since 2019-01-12
+    timeout_minutes: 600
+  - name: corpus-base
+    run: corpus rebuild --act cp --base-only
+    needs: [gazette-base]
+  - name: corpus
+    # The snapshot on top of the base, then the amending laws in force after its day.
+    run: corpus import-snapshot --act cp --replay
+    needs: [corpus-base, gazette-laws]
+  - name: index
+    run: corpus index --changed-only
+    needs: [corpus]
+  - name: bills
+    # The first sync fetches the details of every bill on the portal (about 500, over an hour); the daily
+    # step then only checks what changed. Safe to stop: each bill is stored on its own.
+    run: bills sync
+    needs: [corpus]
+    timeout_minutes: 600

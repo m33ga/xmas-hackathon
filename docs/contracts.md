@@ -408,7 +408,7 @@ FastAPI, prefix `/api/v1`. Responses are JSON. All `GET` endpoints are public an
 
 Lists are paged by 50: `{page, page_size, total, items}`. Proposal edits that target text changed after their base date get 409 with the current text of each (`detail.rejections`); other impossible edits get 422. Interactive docs: `/api/v1/docs`.
 
-**Static export** (`coliziune ops export`, nightly): the same JSON as the API, as files, for when the PC or tunnel is down. Swap the API base for the export base and add `.json`: `bills.json` and `proposals.json` (all items, `{total, items}`), `bills/{id}.json`, `change-sets/{id}.json` (latest revision), `change-sets/{id}/render.json`, `change-sets/{id}/reviews.json`, `reviews/{id}.json` (done reviews), and `index.json` with `exported_at` and counts.
+**Static export** (`coliziune ops export`, nightly): the same JSON as the API, as files, for when the PC or tunnel is down. Swap the API base for the export base and add `.json`: `bills.json` and `proposals.json` (all items, `{total, items}`), `bills/{id}.json`, `change-sets/{id}.json` (latest revision), `change-sets/{id}/render.json`, `change-sets/{id}/reviews.json`, `reviews/{id}.json` (done reviews), and `index.json` with `exported_at` and counts. Every provision that an exported change set targets, or that an exported review names (finding targets, cited versions, `affected`), is exported too: `provisions/{id}.json` as `GET /provisions/{id}` answers on the export day (absent when it is not in force then, or not in the corpus, e.g. the target of an insert) and `provisions/{id}/history.json` as `GET /provisions/{id}/history`.
 
 ## 10. Golden set and run results
 
@@ -462,6 +462,10 @@ One entry point, `coliziune`, with a group per workstream. The scheduler only ca
 | `coliziune ops daily` / `ops schedule --at 02:00` (steps in `config/schedule.yaml`) | Workstream 4 |
 | `coliziune ops export [--out data/export]`, `coliziune ops runs` | Workstream 4 |
 | `coliziune ops tunnel [--port 8000] [--domain D]` (ngrok in front of the API, until Ctrl+C) | Workstream 4 |
+| `coliziune ops bootstrap` (once on a fresh machine, steps in `config/bootstrap.yaml`) | Workstream 4 |
+| `coliziune ops check [db] [model] [tools] [embeddings]` (exits 1 if one does not answer) | Workstream 4 |
+| `coliziune ops up [--worker] [--tunnel]` (tool server, API, worker, tunnel; Ctrl+C stops all) | Workstream 4 |
+| `coliziune ops seed-demo [--rotate-tokens]` (demo members and proposals, idempotent) | Workstream 4 |
 | `coliziune bench run --models a,b --modes bare,rag,harness` | Workstream 5 |
 
 Every command exits non-zero on failure and writes a `pipeline_run` row.
