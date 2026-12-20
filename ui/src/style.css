@@ -64,6 +64,18 @@ body {
   font-variant-numeric: tabular-nums;
   overflow-x: clip;
 }
+
+/* The footer stays at the bottom of the window however short the page is:
+   the app is a full-height column and the main content takes the free space. */
+#root {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+#root > main {
+  flex: 1 0 auto;
+}
 ::selection {
   background: var(--sky);
   color: var(--ink);
