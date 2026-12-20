@@ -168,3 +168,13 @@ def test_reviews_left_running_are_picked_up_again(conn, registry):
     review_id = enqueue(conn, MANUAL.id, None, "fake", "bare")
     conn.execute("update review set status = 'running', started_at = now() where id = %s", (review_id,))
     assert work(conn, registry) == {"done": 1, "failed": 0, "requeued": 1}
+
+
+def test_a_model_that_is_down_does_not_hold_up_the_other_models(conn, registry):
+    waiting = enqueue(conn, MANUAL.id, None, "down", "bare")  # first in line
+    other = enqueue(conn, MANUAL.id, None, "fake", "bare")
+    with pytest.raises(ModelUnavailable):
+        work(conn, registry)
+    assert status(conn, waiting) == "queued"
+    assert status(conn, other) == "done"
+    conn.execute("delete from review where id = %s", (waiting,))
