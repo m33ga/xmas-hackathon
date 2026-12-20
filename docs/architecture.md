@@ -172,8 +172,9 @@ A review takes a change set from either flow and returns findings.
 2. **Deterministic checks.** The tool server runs rule-based checks: references to provisions that do not exist, a maximum penalty that moves an offence to another category (Criminal Code art. 16), effects on limitation periods (art. 60), removed safeguards, new undefined terms. These findings are facts, not model output.
 3. **Exploration.** For each changed provision the procedure fetches who cites it and the definitions it uses. The model may then make up to a fixed number of extra tool calls (default 8) to look for other affected provisions.
 4. **Findings.** The model writes findings in the review result format. Each must cite provision versions retrieved in this run.
-5. **Grounding guard.** The harness rejects findings with citations that were not retrieved and asks the model once to fix them. Anything still ungrounded is dropped and counted.
-6. **Scoring.** The risk score is computed from finding severities by a fixed formula, never by the model.
+5. **Grounding guard.** The harness rejects citations that were not retrieved. A retrieved provision cited with another date is resolved to its retrieved version; for the rest the model is asked once to fix them, and a finding it had already grounded is kept either way. Anything still ungrounded is dropped and counted. The prompt and every tool result list the exact version ids the model may cite.
+6. **Merge.** Model findings and check findings with the same kind and target are one finding: the richer one, with the citations of both. Every finding that reaches the result cites at least one stored version.
+7. **Scoring.** The risk score is computed from finding severities by a fixed formula, never by the model.
 
 ### Modes
 
@@ -181,8 +182,8 @@ The same request runs in three modes, so the benchmark can compare them:
 
 | Mode | What the model gets |
 |---|---|
-| `bare` | The change set text and the task. No tools, no retrieved text |
-| `rag` | The same, plus the top-k chunks from hybrid search pasted into the prompt |
+| `bare` | The change set text and the task. No tools, no retrieved text. Citations are not enforced: this is the baseline "without harness", and its invented citations are what the benchmark measures |
+| `rag` | The same, plus a context retrieved by the harness: the changed provisions in force, the articles the new text cites, the top-k chunks from hybrid search, and, when new text sets a sanction, the provisions on offence category and limitation period. Each item carries its version id; the grounding guard (with its repair turn) keeps only citations of these |
 | `harness` | The full procedure above with MCP tools |
 
 ### Tool calling with any model
