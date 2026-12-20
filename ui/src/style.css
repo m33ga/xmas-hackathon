@@ -177,15 +177,28 @@ header.top {
   padding-top: 20px;
 }
 .bar {
+  position: relative;
+  isolation: isolate;
   background: #000;
   color: #fff;
-  border-radius: 16px;
+  border-radius: 22px;
   display: flex;
   align-items: center;
   gap: 16px;
-  min-height: 72px;
+  min-height: 88px;
   flex-wrap: wrap;
-  padding: 10px 12px 10px 24px;
+  padding: 10px 14px 10px 16px;
+}
+/* One grapevine across the bar, branches going up and down (src/identity/generate.py).
+   Everything in the bar sits on solid black with a black halo, so it stays readable over it. */
+.bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: url("./identity/vita-meniu.svg") center / 100% 100% no-repeat;
+  pointer-events: none;
 }
 .brand {
   font-weight: 800;
@@ -196,14 +209,18 @@ header.top {
   gap: 10px;
   color: #fff;
   text-decoration: none;
+  background: #000;
+  box-shadow: 0 0 0 4px #000;
+  border-radius: 40px;
+  padding: 4px 16px 4px 4px;
 }
 .mark {
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 46px;
   flex: none;
-}
-.mark-blend {
-  mix-blend-mode: screen;
+  border-radius: 12px;
+  background: #f4efe6 url("./identity/mark-spic.svg") center / 26px auto
+    no-repeat;
 }
 .top nav {
   display: flex;
@@ -212,6 +229,8 @@ header.top {
 }
 .top nav a {
   color: #c8cbd3;
+  background: #000;
+  box-shadow: 0 0 0 4px #000;
   text-decoration: none;
   padding: 8px 16px;
   border-radius: 40px;
@@ -237,7 +256,8 @@ header.top {
   place-items: center;
   border-radius: 50%;
   border: 0;
-  background: transparent;
+  background: #000;
+  box-shadow: 0 0 0 4px #000;
   color: #c8cbd3;
   cursor: pointer;
   transition:
@@ -257,6 +277,7 @@ header.top {
   border-radius: 40px;
   background: #fff;
   color: #000;
+  box-shadow: 0 0 0 4px #000;
   text-decoration: none;
   font-weight: 600;
   margin-left: 6px;
@@ -279,6 +300,8 @@ header.top {
   margin: 0;
   padding: 0 14px;
   border-radius: 40px;
+  background: #000;
+  box-shadow: 0 0 0 4px #000;
   color: #c8cbd3;
   cursor: pointer;
   font-size: 15px;
@@ -326,6 +349,20 @@ header.top {
 /* page heads */
 .pagehead {
   padding: 4px 0 20px;
+  position: relative;
+  isolation: isolate;
+}
+.pagehead::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  right: 6%;
+  top: -18px;
+  width: 190px;
+  height: 200px;
+  background: url("./identity/vita-filigran.svg") center / contain no-repeat;
+  opacity: 0.09;
+  pointer-events: none;
 }
 .pagehead h1 {
   margin-bottom: 10px;
@@ -595,6 +632,31 @@ textarea::placeholder,
 }
 .box .in {
   padding: 20px;
+}
+.detail-summary,
+.version-history {
+  position: relative;
+  isolation: isolate;
+}
+.detail-summary::after,
+.version-history::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(210px, 70%);
+  height: min(275px, 90%);
+  background: center / contain no-repeat;
+  opacity: 0.1;
+  pointer-events: none;
+}
+.detail-summary::after {
+  background-image: url("./identity/vita-filigran.svg");
+}
+.version-history::after {
+  background-image: url("./identity/pomul-vietii-filigran.svg");
 }
 .stack > * + * {
   margin-top: 20px;
@@ -1020,34 +1082,44 @@ textarea::placeholder,
 }
 .steps li {
   position: relative;
-  padding: 0 12px 0 0;
+  padding: 0 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
 }
 .steps li::before {
   content: "";
   position: absolute;
-  left: 44px;
-  right: 8px;
-  top: 17px;
-  height: 2px;
+  left: calc(50% + 26px);
+  right: calc(-50% + 26px);
+  top: 15px;
+  height: 6px;
+  border-radius: 3px;
   background: var(--line);
 }
 .steps li:last-child::before {
   display: none;
 }
 .steps li.done::before {
-  background: var(--green);
+  background: url("./identity/snur-martisor.svg") left center / auto 6px
+    repeat-x;
 }
 .dot {
   position: relative;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  transform: rotate(45deg);
   display: grid;
   place-items: center;
   background: var(--panel);
   color: var(--mute);
   font-weight: 700;
   font-size: 15px;
+}
+.dot > * {
+  transform: rotate(-45deg);
 }
 .done .dot {
   background: var(--green);
@@ -1817,16 +1889,38 @@ blockquote {
   margin-top: 16px;
 }
 
+/* footer: a cross-stitched border (chenar) and the stitched wheat ear, on every page */
+.site-foot {
+  margin-top: 48px;
+  background: var(--card);
+  border-top: 1px solid var(--line);
+}
+.foot-border {
+  height: 34px;
+  opacity: 0.85;
+  background: url("./identity/chenar.svg") left center / auto 30px repeat-x;
+}
 .foot {
-  padding-top: 8px;
-  padding-bottom: 40px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-top: 20px;
+  padding-bottom: 28px;
   color: var(--mute);
   font-size: 14px;
 }
 .foot p {
-  max-width: 70ch;
-  border-top: 1px solid var(--line);
-  padding-top: 20px;
+  flex: 1 1 320px;
+  max-width: 80ch;
+  margin: 0;
+  line-height: 1.5;
+}
+.foot-mark {
+  width: 24px;
+  height: 43px;
+  flex: none;
+  background: url("./identity/spic-cusut.svg") center / contain no-repeat;
 }
 
 @media (max-width: 960px) {
@@ -1919,14 +2013,24 @@ blockquote {
     grid-template-columns: 36px minmax(0, 1fr);
     column-gap: 12px;
     padding: 0;
+    align-items: start;
+    text-align: left;
   }
   .steps li::before {
-    left: 17px;
+    left: 15px;
     right: auto;
-    top: 40px;
+    top: 42px;
     bottom: -14px;
-    width: 2px;
+    width: 6px;
     height: auto;
+  }
+  .steps li.done::before {
+    background: url("./identity/snur-martisor.svg") center top / 16px auto
+      repeat-y;
+  }
+  .bar::before {
+    background-size: auto 100%;
+    background-position: left center;
   }
   .dot {
     grid-row: span 2;
