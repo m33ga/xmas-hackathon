@@ -979,6 +979,16 @@ textarea::placeholder,
   padding: 40px 20px;
   text-align: center;
 }
+/* the carpet rhomb with ram's horns (src/identity/generate.py) above an empty list */
+.empty-state::before {
+  content: "";
+  display: block;
+  width: 88px;
+  height: 88px;
+  margin: 0 auto 12px;
+  opacity: 0.85;
+  background: url("./identity/romb-covor.svg") center / contain no-repeat;
+}
 .empty-state p {
   color: var(--mute);
 }
@@ -1905,7 +1915,7 @@ blockquote {
   margin-top: 16px;
 }
 
-/* footer: a cross-stitched border (chenar) and the stitched wheat ear, on every page */
+/* footer: a beadwork border (chenar de margele) and the stitched wheat ear, on every page */
 .site-foot {
   margin-top: 48px;
   background: var(--card);
@@ -1913,8 +1923,8 @@ blockquote {
 }
 .foot-border {
   height: 34px;
-  opacity: 0.85;
-  background: url("./identity/chenar.svg") left center / auto 30px repeat-x;
+  opacity: 0.6;
+  background: url("./identity/chenar-margele.svg") left center / auto 34px repeat-x;
 }
 .foot {
   display: flex;
