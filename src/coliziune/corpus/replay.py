@@ -54,6 +54,16 @@ class OpResult:
         return self.problem is None
 
 
+_INSTRUCTION_RE = re.compile(
+    r"\bse\s+(?:substituie|înlocuiește|înlocuiesc)\s+cu\s+(?:textul|cuvintele|cuvântul|cifra|cifrele)\b"
+    r"|”\s*,?\s*iar\s+(?:textul|cuvintele|cuvântul|cifra|cifrele)\s+„"
+    r"|”\s*[\u2013\u2014-]\s*cu\s+(?:textul|cuvintele|cuvântul|cifra|cifrele)\s+„",
+    re.IGNORECASE,
+)
+"""Formulas of an amending instruction. Law text never holds them, so a new text that does is a parser
+error (several changes read as one), and applying it would paste the instructions into the law."""
+
+
 class Inapplicable(Exception):
     """The operation cannot be applied to the code as it stands; the message is the reason."""
 
@@ -122,6 +132,8 @@ class Replay:
 
     # ------------------------------------------------------------------ operations
     def _apply(self, op: AmendmentOp) -> None:
+        if op.text and _INSTRUCTION_RE.search(op.text):
+            raise Inapplicable("the new text holds amending instructions: several changes were read as one")
         if op.op == "insert":
             self._insert(op)
             return
