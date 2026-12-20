@@ -35,6 +35,21 @@ def test_furniture_is_dropped() -> None:
     assert not is_furniture(line("Articolul 1. Legea penală", bold=True), body)
 
 
+def test_running_header_of_the_issues_since_2021_is_dropped() -> None:
+    """Issues since 2021 carry `6 monitorul.gov.md` / `monitorul.gov.md 5` and `PARTEA I` on each page."""
+    body = 8.5
+    for text in (
+        "6 monitorul.gov.md",
+        "monitorul.gov.md 13",
+        "monitorul.gov.md",
+        "PARTEA I",
+        "PARTEA a II-a",
+    ):
+        assert is_furniture(line(text), body), text
+    assert not is_furniture(line("PARTEA GENERALĂ", bold=True), body)
+    assert not is_furniture(line("vezi monitorul.gov.md pentru detalii"), body)
+
+
 def test_act_lines_run_from_the_title_to_the_next_issuer_heading() -> None:
     lines = [
         line("Legi, hotărîri ale Parlamentului", bold=True),

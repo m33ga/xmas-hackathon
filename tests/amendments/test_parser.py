@@ -549,3 +549,60 @@ def test_a_substitution_that_swallows_other_quotes_is_left_unparsed() -> None:
     result = parse(text, ParseContext(source_act="lege-2024-1", act="cp"))
     assert result.ops == []
     assert [u.reason for u in result.unparsed] == ["several changes in one sentence"]
+
+
+LAW_255_2025_ART_91 = (
+    f"Art. I. {DASH} Codul penal al Republicii Moldova nr. 985/2002 se modifică după cum urmează:\n"
+    "1. La articolul 91:\n"
+    "articolul se completează cu alineatele (5¹) și (6³) cu\n"
+    "următorul cuprins:\n"
+    "„(5¹) Aplicând liberarea condiționată de pedeapsă\n"
+    "înainte de termen în condițiile alin. (5) din prezentul articol,\n"
+    "instanța de judecată dispune aplicarea unei perioade de\n"
+    "probațiune.”\n"
+    "„(6³) Prevederile alin. (1), (3), (4) și (6) nu se aplică\n"
+    "persoanei condamnate la detențiune pe viață a cărei\n"
+    "pedeapsă a fost comutată în închisoare potrivit actului de\n"
+    "amnistie sau grațiere.”\n"
+)
+"""Law 255/2025 art. I pct. 2: two new paragraphs, each in its own quotes, whose numbers do not follow."""
+
+
+def test_units_inserted_in_separate_quotes_each_go_after_their_own_previous_number() -> None:
+    """(6³) follows (6²) by its number, not (5¹): the replay places it among the siblings in force."""
+    result = parse(LAW_255_2025_ART_91, ParseContext(source_act="lege-2025-255", act="cp"))
+    assert result.unparsed == []
+    assert [(str(o.target), o.position, o.text) for o in result.ops] == [
+        (
+            "md/cp/art-91/alin-5-1",
+            Position(after="md/cp/art-91/alin-5"),
+            "(5¹) Aplicând liberarea condiționată de pedeapsă înainte de termen în condițiile alin. (5) "
+            "din prezentul articol, instanța de judecată dispune aplicarea unei perioade de probațiune.",
+        ),
+        (
+            "md/cp/art-91/alin-6-3",
+            Position(after="md/cp/art-91/alin-6-2"),
+            "(6³) Prevederile alin. (1), (3), (4) și (6) nu se aplică persoanei condamnate la detențiune "
+            "pe viață a cărei pedeapsă a fost comutată în închisoare potrivit actului de amnistie sau "
+            "grațiere.",
+        ),
+    ]
+
+
+def test_words_deleted_with_the_verb_on_the_next_line() -> None:
+    """Law 136/2024 art. I pct. 7 (numbered 1 here): a line break between the quoted words and `se exclud`."""
+    text = (
+        f"Art. I. {DASH} Codul penal al Republicii Moldova nr. 985/2002 se modifică după cum urmează:\n"
+        "1. La articolul 71 alineatul (3), cuvintele „femeilor și”\n"
+        "se exclud.\n"
+        "2. La articolul 72:\n"
+        "la alineatul (3), textul „ușoare,” se exclude;\n"
+        "alineatul (4) se abrogă.\n"
+    )
+    result = parse(text, ParseContext(source_act="lege-2024-136", act="cp"))
+    assert result.unparsed == []
+    assert [(o.op, str(o.target), o.find) for o in result.ops] == [
+        ("delete_words", "md/cp/art-71/alin-3", "femeilor și"),
+        ("delete_words", "md/cp/art-72/alin-3", "ușoare,"),
+        ("repeal", "md/cp/art-72/alin-4", None),
+    ]

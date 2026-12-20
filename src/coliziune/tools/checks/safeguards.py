@@ -2,9 +2,15 @@
 
 The check compares a modified unit's text in force with its new text and counts, in each, the phrases of
 `SAFEGUARDS`: the mental element of an offence, a judge's control, a person's rights, words that narrow
-a rule, and the thresholds an offence needs. A phrase that occurs fewer times after the change is a
-finding. The list is fixed and short on purpose: these findings are facts, not guesses about meaning.
-Phrases are matched in folded text (no diacritics, â read as î), so the old and new spellings both match.
+a rule, the thresholds an offence needs, the exclusions from a benefit or a measure, and the conditions a
+benefit depends on (such as a low risk of reoffending before an early release). A phrase that occurs
+fewer times after the change is a finding. The list is fixed and short on purpose: these findings are
+facts, not guesses about meaning. Phrases are matched in folded text (no diacritics, â read as î), so the
+old and new spellings both match.
+
+A repealed unit loses all its text, so only the safeguards whose loss widens a rule count there
+(`on_repeal`): repealing an exclusion or a condition extends the benefit it limited, while repealing an
+offence that required intent narrows criminal liability instead.
 """
 
 import re
@@ -24,6 +30,8 @@ class Safeguard:
     """What it protects, in Romanian, for the explanation."""
     severity: Severity
     patterns: tuple[re.Pattern[str], ...]
+    on_repeal: bool = False
+    """True when repealing a unit that holds the safeguard removes it too (see the module docstring)."""
 
 
 def _phrases(*patterns: str) -> tuple[re.Pattern[str], ...]:
@@ -70,6 +78,25 @@ SAFEGUARDS: tuple[Safeguard, ...] = (
             r"daune? (?:considerabil|esential)\w*",
         ),
     ),
+    Safeguard(
+        "o excludere de la aplicare",
+        "exclude anumite persoane sau fapte de la un beneficiu ori de la aplicarea unei reguli",
+        "high",
+        _phrases(r"nu se aplica", r"nu (?:poate|pot) fi aplicat\w*", r"nu (?:poate|pot) beneficia"),
+        on_repeal=True,
+    ),
+    Safeguard(
+        "o condiție de acordare",
+        "condiționează un beneficiu (liberare, reducere sau comutare a pedepsei) de o evaluare a persoanei",
+        "high",
+        _phrases(
+            r"cu conditia",
+            r"risc\w* (?:scazut|redus) de recidiva",
+            r"lipsei riscului de recidiva",
+            r"expert\w* psiholog\w*",
+        ),
+        on_repeal=True,
+    ),
 )
 
 
@@ -89,15 +116,31 @@ def removed_safeguards(before: ProvisionVersion, after: str) -> list[Finding]:
     return findings
 
 
-def _finding(before: ProvisionVersion, safeguard: Safeguard, removed: list[str]) -> Finding:
+def repealed_safeguards(before: ProvisionVersion) -> list[Finding]:
+    """A finding for each `on_repeal` safeguard the repealed unit `before` holds."""
+    old = fulltext.fold(before.text)
+    findings: list[Finding] = []
+    for safeguard in SAFEGUARDS:
+        if not safeguard.on_repeal:
+            continue
+        found = [match.span() for pattern in safeguard.patterns if (match := pattern.search(old))]
+        if found:
+            phrases = [before.text[start:end] for start, end in found]  # folding keeps positions
+            findings.append(_finding(before, safeguard, phrases, repealed=True))
+    return findings
+
+
+def _finding(
+    before: ProvisionVersion, safeguard: Safeguard, removed: list[str], *, repealed: bool = False
+) -> Finding:
     words = ", ".join(f"„{phrase}”" for phrase in removed)
+    lead = "Unitatea abrogată conține" if repealed else "Textul nou nu mai conține"
     return Finding(
         kind="removed_safeguard",
         severity=safeguard.severity,
         title=f"Se elimină {safeguard.name}",
         explanation=(
-            f"Textul nou nu mai conține {words}, formulare care {safeguard.why}. "
-            "Verificați dacă eliminarea este intenționată."
+            f"{lead} {words}, formulare care {safeguard.why}. Verificați dacă eliminarea este intenționată."
         ),
         target=before.provision_id,
         citations=[before.version_id],

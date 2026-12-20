@@ -12,12 +12,20 @@ from collections.abc import Sequence
 
 from coliziune.extract import Line
 
+_DATE = r"\d{1,2}\s+\w+\s+\d{4}"
+_PART = r"PARTEA\s+(?:I{1,3}|a\s+[IVX]+-a)"
+_ISSUE = r"Nr\.\s*\d+(?:-\d+)?\s*\(\d+(?:-\d+)?\)"
 _RUNNING_HEADER_RES = (
     re.compile(r"^(?:Nr\.\s*)?\d+(?:-\d+)?\s*\(\d+(?:-\d+)?\)\s*\d{1,2}\s+\w+\s+\d{4}$"),
     re.compile(r"^\d{1,2}\s+\w+\s+\d{4}\s+Nr\.\s*\d+(?:-\d+)?(?:\s*\(\d+(?:-\d+)?\))?$"),
     re.compile(r"^\(\d+(?:-\d+)?\)$"),
     re.compile(r"^\d{1,3}$"),
+    re.compile(r"^(?:\d{1,3}\s+)?monitorul\.gov\.md(?:\s+\d{1,3})?$"),
+    re.compile(rf"^(?:{_DATE}\s+)?{_PART}(?:\s+{_DATE})?(?:\s+{_ISSUE})?$"),
+    re.compile(rf"^{_ISSUE}\s+{_PART}\s+{_DATE}$"),
 )
+"""Running headers and page numbers. Since 2021 each page also prints `6 monitorul.gov.md` and the part of the
+issue, `PARTEA I`, which the reading order may place in the middle of a sentence."""
 _SIGNATURE_RES = (
     re.compile(r"^(?:VICE)?PRE[ŞȘ]EDINTELE\b"),
     re.compile(r"^Nr\.\s*[\w-]+\.\s*Chi[şș]in[ăa]u,"),
