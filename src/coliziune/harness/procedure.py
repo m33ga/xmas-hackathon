@@ -4,8 +4,11 @@
 2. Run the rule-based checks; their findings are facts, not model output.
 3. Fetch who cites each changed provision.
 4. Let the model make up to `budget` more tool calls, natively or through structured actions.
-5. Grounding guard: citations not retrieved in this run are rejected and the model is asked once to fix
-   them; what is still ungrounded is dropped.
+5. Grounding guard: citations not retrieved in this run are rejected (a retrieved provision cited with
+   another date is resolved to its retrieved version), and the model is asked once to fix the rest; what
+   is still ungrounded is dropped.
+6. The model's grounded findings and the checks' findings are merged: one finding per kind and target,
+   the richer one, with the citations of both.
 """
 
 from dataclasses import dataclass
@@ -22,9 +25,16 @@ from pydantic_ai.usage import RunUsage, UsageLimits
 
 from coliziune.contracts import ChangeSet, Finding, Grounding, ModelEntry
 from coliziune.harness.errors import ReviewFailed, ToolServerUnavailable
-from coliziune.harness.grounding import ground
+from coliziune.harness.grounding import guard, merge
 from coliziune.harness.output import Action, ModelReview
-from coliziune.harness.prompts import HARNESS_RULES, INSTRUCTIONS, harness_prompt, tools_block
+from coliziune.harness.prompts import (
+    HARNESS_RULES,
+    INSTRUCTIONS,
+    citable_block,
+    harness_prompt,
+    repair_message,
+    tools_block,
+)
 from coliziune.harness.results import as_list, result_text
 from coliziune.harness.retrieval import tools_url
 from coliziune.harness.session import BUDGET_USED_UP, BudgetedToolset, ToolFailed, ToolSession
@@ -57,31 +67,25 @@ async def harness_review(
         current = await _each(session, "get_provision", targets, lambda t: {"id": t})
         checks = await _checks(session, change_set)
         citing = await _each(session, "who_cites", targets, lambda t: {"id": t, "limit": CITING_LIMIT})
-        prompt = harness_prompt(change_set, current, checks, citing, budget)
+        prompt = harness_prompt(change_set, current, checks, citing, budget, session.retrieved)
 
         usage = RunUsage()
         if entry.tool_calling == "native":
             answer, history = await _native(model, entry, session, prompt, usage)
         else:
             answer, history = await _structured(model, session, prompt, usage)
-        first = ground(answer, session.retrieved, enforce=True)
-        final = first
-        if first.grounding.rejected:
-            answer = await _repair(model, entry, history, first.grounding.rejected, session, usage)
-            final = ground(answer, session.retrieved, enforce=True)
+        grounded = await guard(
+            answer,
+            session.retrieved,
+            lambda unresolved: _repair(model, entry, history, unresolved, session, usage),
+        )
     finally:
         await toolset.__aexit__(None, None, None)
 
-    grounding = Grounding(
-        retrieved=len(session.retrieved),
-        cited=first.grounding.cited,
-        rejected=first.grounding.rejected,
-        dropped=final.grounding.dropped,
-    )
     return HarnessOutcome(
-        findings=checks + final.findings,
-        affected=final.affected,
-        grounding=grounding,
+        findings=merge(checks, grounded.findings),
+        affected=grounded.affected,
+        grounding=grounded.grounding,
         usage=usage,
         tool_calls=session.calls,
     )
@@ -158,8 +162,11 @@ async def _structured(
             return action, history
         if action.action == "finish" and action.review is not None:
             return action.review, history
+        seen = set(session.retrieved)
         result = await session.model_call(action.tool or "", action.args)
         message = f"Result of {action.tool}:\n{result_text(result)}"
+        if new := session.retrieved - seen:
+            message += "\n" + citable_block(new, "New version ids you may cite")
         if session.model_calls >= session.budget:
             message += f"\n{BUDGET_USED_UP}"
     raise ReviewFailed("the model did not finish")  # unreachable: the last step only accepts a review
@@ -174,12 +181,7 @@ async def _repair(
     usage: RunUsage,
 ) -> ModelReview:
     """The one chance to fix citations: same conversation, no more tools."""
-    allowed = ", ".join(sorted(session.retrieved)) or "none"
-    message = (
-        f"{rejected} citation(s) in your review were not retrieved in this conversation and will be removed. "
-        f"Return the review again, citing only these version ids: {allowed}. "
-        "Drop a finding you cannot support with them."
-    )
+    message = repair_message(rejected, session.retrieved)
     agent = Agent(model, instructions=INSTRUCTIONS + HARNESS_RULES, output_type=_output(entry))
     run = await agent.run(message, message_history=history, usage=usage)
     return run.output

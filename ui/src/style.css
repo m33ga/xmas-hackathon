@@ -2129,3 +2129,22 @@ blockquote {
 .narrow .inp + p {
   margin-top: 8px;
 }
+.evidence .refs .small {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.evidence .finding-sources {
+  margin-top: 8px;
+}
+.evidence .unsourced {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--mute);
+}
+.citation-mismatch {
+  color: var(--amber);
+}

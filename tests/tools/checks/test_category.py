@@ -7,6 +7,8 @@ import pytest
 from coliziune.contracts import ProvisionVersion
 from coliziune.tools.checks.category import (
     CATEGORY_ORDER,
+    CATEGORY_UNITS,
+    LIMITATION_UNITS,
     LIMITATION_YEARS,
     category_change,
     limitation_change,
@@ -17,20 +19,15 @@ from coliziune.tools.checks.penalty import Penalty
 FIXTURES = Path(__file__).parents[2] / "fixtures"
 BASE = date(2009, 4, 14)
 
-ART_16 = ProvisionVersion(
-    provision_id="md/cp/art-16/alin-4",
-    valid_from=BASE,
-    text="Infracțiuni grave se consideră faptele pentru care legea penală prevede pedeapsa maximă cu "
-    "închisoare pe un termen de până la 12 ani inclusiv.",
-    content_hash="art-16-4",
-)
-ART_60 = ProvisionVersion(
-    provision_id="md/cp/art-60/alin-1",
-    valid_from=BASE,
-    text="Persoana se liberează de răspundere penală dacă de la data săvârșirii infracțiunii au expirat "
-    "următoarele termene: ...",
-    content_hash="art-60-1",
-)
+
+def unit(provision_id: str) -> ProvisionVersion:
+    return ProvisionVersion(provision_id=provision_id, valid_from=BASE, text="...", content_hash=provision_id)
+
+
+ART_16 = {category: unit(f"md/cp/art-16/{alin}") for category, alin in CATEGORY_UNITS.items()}
+"""Art. 16: the alineat that defines each category."""
+ART_60 = {category: unit(f"md/cp/art-60/{lit}") for category, lit in LIMITATION_UNITS.items()}
+"""Art. 60 alin. (1): the letter that sets each category's limitation period."""
 
 
 def cp_326(text: str) -> ProvisionVersion:
@@ -86,7 +83,11 @@ def test_art_326_penalty_cut_changes_category():
     assert finding.severity == "high"
     assert finding.source == "check"
     assert finding.target == "md/cp/art-326/alin-1"
-    assert finding.citations == [before.version_id, ART_16.version_id]
+    assert finding.citations == [
+        before.version_id,
+        "md/cp/art-16/alin-4@2009-04-14",  # "grave", before
+        "md/cp/art-16/alin-3@2009-04-14",  # "mai puțin grave", after
+    ]
     assert finding.title == "Infracțiunea devine mai puțin gravă"
     assert "de la închisoare de până la 6 ani la închisoare de până la 5 ani" in finding.explanation
     assert "din categoria „gravă” în categoria „mai puțin gravă”" in finding.explanation
@@ -100,7 +101,11 @@ def test_art_326_penalty_cut_shortens_limitation_period():
     assert finding is not None
     assert finding.kind == "limitation_change"
     assert finding.severity == "high"
-    assert finding.citations == [before.version_id, ART_60.version_id]
+    assert finding.citations == [
+        before.version_id,
+        "md/cp/art-60/alin-1/lit-c@2009-04-14",  # 15 years, before
+        "md/cp/art-60/alin-1/lit-b@2009-04-14",  # 5 years, after
+    ]
     assert finding.title == "Termenul de prescripție se scurtează"
     assert "se schimbă de la 15 ani la 5 ani" in finding.explanation
 
@@ -174,3 +179,11 @@ def test_wrong_article_is_rejected():
         category_change(before, after, ART_60)
     with pytest.raises(ValueError, match=r"art\. 60"):
         limitation_change(before, after, ART_16)
+
+
+def test_a_basis_without_every_category_is_rejected():
+    before, after = penalty_cut()
+    partial = {category: version for category, version in ART_16.items() if category != "minor"}
+
+    with pytest.raises(ValueError, match="every category"):
+        category_change(before, after, partial)

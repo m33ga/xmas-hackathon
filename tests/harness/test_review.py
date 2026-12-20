@@ -59,7 +59,9 @@ def test_scripted_answer(tmp_path):
     assert result.risk_score == 0
 
 
-def test_rag_review_pastes_retrieved_provisions_and_counts_them(tmp_path):
+def test_rag_review_grounds_findings_in_the_pasted_context(tmp_path):
+    """The changed provision and the search hits are pasted; a citation outside them is rejected, the model
+    gets one repair turn, and the finding keeps the citation it can stand on."""
     cited = "md/cp/art-16/alin-3@2009-04-14"
     answer = {
         "findings": [
@@ -84,10 +86,9 @@ def test_rag_review_pastes_retrieved_provisions_and_counts_them(tmp_path):
     finally:
         model.shutdown()
     assert result.mode == "rag"
-    assert result.grounding.retrieved == 6
-    assert result.grounding.cited == 2
-    assert result.findings[0].citations == [cited, "md/cp/art-999@2009-04-14"]
-    assert result.usage.tool_calls == 2
+    assert result.grounding.model_dump() == {"retrieved": 6, "cited": 2, "rejected": 1, "dropped": 0}
+    assert result.findings[0].citations == [cited]
+    assert result.usage.tool_calls == 5  # the changed provision, 2 searches, 2 semantic sanction queries
     assert result.risk_score == 50
 
 

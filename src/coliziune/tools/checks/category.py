@@ -3,9 +3,13 @@
 Both checks compare the maximum penalty of a provision before and after a change. The thresholds are
 those of the 2009 republication (MO 72-74/2009, art. 195), unchanged in the 2016 consolidated text;
 update them when art. 16 or art. 60 alin. (1) is amended.
+Each finding cites the changed provision and the exact units that set the category or the period: the
+alineate of art. 16 and the letters of art. 60 alin. (1) for the old and the new category, as in force on
+the change set's base date.
 Finding titles and explanations are in Romanian: members of Parliament read them.
 """
 
+from collections.abc import Mapping
 from typing import Literal
 
 from coliziune.contracts import Finding, ProvisionId, ProvisionVersion, Severity, Unit
@@ -47,7 +51,29 @@ CATEGORY_LABELS: dict[Category, str] = {
 }
 """Category names as art. 16 writes them, for finding texts."""
 
+CATEGORY_UNITS: dict[Category, str] = {
+    "minor": "alin-2",
+    "less_serious": "alin-3",
+    "serious": "alin-4",
+    "especially_serious": "alin-5",
+    "exceptionally_serious": "alin-6",
+}
+"""The alineat of art. 16 that defines each category."""
+
+LIMITATION_UNITS: dict[Category, str] = {
+    "minor": "alin-1/lit-a",
+    "less_serious": "alin-1/lit-b",
+    "serious": "alin-1/lit-c",
+    "especially_serious": "alin-1/lit-d",
+    "exceptionally_serious": "alin-1/lit-e",
+}
+"""The unit of art. 60 that sets each category's limitation period."""
+
 CRIMINAL_CODE = "cp"
+
+Basis = Mapping[Category, ProvisionVersion]
+"""For each category, the version in force of the unit that defines it (art. 16) or sets its period
+(art. 60); the whole article stands in for a unit the corpus does not have."""
 
 
 def offence_category(penalty: Penalty) -> Category:
@@ -64,7 +90,7 @@ def offence_category(penalty: Penalty) -> Category:
     return "especially_serious"
 
 
-def category_change(before: ProvisionVersion, after_text: str, art16: ProvisionVersion) -> Finding | None:
+def category_change(before: ProvisionVersion, after_text: str, art16: Basis) -> Finding | None:
     """A finding when the change moves the offence in `before` to another art. 16 category, else None."""
     _require_article(art16, "16")
     penalties = _penalties(before, after_text)
@@ -86,12 +112,12 @@ def category_change(before: ProvisionVersion, after_text: str, art16: ProvisionV
             f"în categoria „{CATEGORY_LABELS[new_category]}”."
         ),
         target=before.provision_id,
-        citations=[before.version_id, art16.version_id],
+        citations=_cite(before, art16[old_category], art16[new_category]),
         source="check",
     )
 
 
-def limitation_change(before: ProvisionVersion, after_text: str, art60: ProvisionVersion) -> Finding | None:
+def limitation_change(before: ProvisionVersion, after_text: str, art60: Basis) -> Finding | None:
     """A finding when the change alters the art. 60 limitation period of the offence, else None."""
     _require_article(art60, "60")
     penalties = _penalties(before, after_text)
@@ -113,7 +139,7 @@ def limitation_change(before: ProvisionVersion, after_text: str, art60: Provisio
             f"penală (art. 60 alin. (1)) se schimbă de la {_years(old_years)} la {_years(new_years)}."
         ),
         target=before.provision_id,
-        citations=[before.version_id, art60.version_id],
+        citations=_cite(before, art60[old_category], art60[new_category]),
         source="check",
     )
 
@@ -128,10 +154,17 @@ def _penalties(before: ProvisionVersion, after_text: str) -> tuple[Penalty, Pena
     return old, new
 
 
-def _require_article(version: ProvisionVersion, article: str) -> None:
-    pid = ProvisionId.parse(version.provision_id)
-    if pid.act != CRIMINAL_CODE or pid.units[0] != Unit("art", article):
-        raise ValueError(f"expected a version of Criminal Code art. {article}, got {version.version_id}")
+def _require_article(basis: Basis, article: str) -> None:
+    if set(basis) != set(CATEGORY_ORDER):
+        raise ValueError(f"art. {article} basis needs every category, got {sorted(basis)}")
+    for version in basis.values():
+        pid = ProvisionId.parse(version.provision_id)
+        if pid.act != CRIMINAL_CODE or pid.units[0] != Unit("art", article):
+            raise ValueError(f"expected a version of Criminal Code art. {article}, got {version.version_id}")
+
+
+def _cite(*versions: ProvisionVersion) -> list[str]:
+    return list(dict.fromkeys(version.version_id for version in versions))
 
 
 def _rank(category: Category) -> int:

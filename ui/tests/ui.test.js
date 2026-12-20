@@ -279,7 +279,10 @@ test("register controls work without inventing review or legal status", async (t
   assert.equal(doc.querySelector(".brand").textContent, "OpenLex");
   assert.equal(doc.querySelector("img"), null);
   assert.equal(doc.querySelectorAll(".register-entry").length, 1);
-  assert.match(doc.querySelector(".register-entry").textContent, /18 decembrie 2026/);
+  assert.match(
+    doc.querySelector(".register-entry").textContent,
+    /18 decembrie 2026/,
+  );
   const filterButtons = doc.querySelectorAll(".register-filters button");
   filterButtons[1].click();
   await wait(/Niciun rezultat/);
@@ -605,4 +608,89 @@ test("the export-only UI shows bill document metadata and requires live access f
   assert.equal(doc.querySelector(".detail-card a[href*=undefined]"), null);
   w.location.hash = "#search/gravă/2026-12-19%7Ctext";
   await wait(/necesită API-ul live/);
+});
+
+test("every finding shows its origin, its cited sources at their exact versions, or that it has none", async (t) => {
+  const fixture = structuredClone(snapshot);
+  fixture.routes["/provisions/md/cp/art-125/history"] = [
+    {
+      version: "md/cp/art-125@2009-04-14",
+      valid_from: "2009-04-14",
+      valid_to: "2019-01-12",
+      heading: "Desfășurarea ilegală a activității de întreprinzător",
+      text: "Prin desfășurare ilegală a activității de întreprinzător se înțelege ...",
+    },
+    {
+      version: "md/cp/art-125@2019-01-12",
+      valid_from: "2019-01-12",
+      valid_to: null,
+      text: "",
+    },
+  ];
+  const review = fixture.routes[`/reviews/${historical}`];
+  review.result.findings = [
+    {
+      kind: "broken_reference",
+      severity: "high",
+      source: "check",
+      title: "Trimitere la o prevedere care nu există",
+      explanation: "Textul nou trimite la art. 125, prevedere abrogată.",
+      target: "md/cp/art-326/alin-5",
+      citations: ["md/cp/art-125@2019-01-12", "md/cp/art-125@2009-04-14"],
+    },
+    {
+      kind: "conflict",
+      severity: "low",
+      source: "model",
+      title: "Constatare fără sursă",
+      explanation: "Modelul nu a citat nimic.",
+      target: "md/cp/art-326/alin-1",
+      citations: [],
+    },
+    {
+      kind: "category_change",
+      severity: "medium",
+      source: "model",
+      title: "Citare cu o dată inventată",
+      explanation: "Modelul a citat o versiune care nu există.",
+      target: "md/cp/art-326/alin-1",
+      citations: ["md/cp/art-125@2010-01-01"],
+    },
+  ];
+  const { w, doc, wait } = await mount(t, "", fixture);
+  w.location.hash = `#review/${historical}/2`;
+  await wait(/Trimitere la o prevedere care nu există/);
+  const [checked, unsourced, invented] = doc.querySelectorAll("li.finding");
+
+  assert.equal(
+    checked.querySelector(".tag").textContent,
+    "Verificare automată",
+  );
+  assert.equal(unsourced.querySelector(".tag").textContent, "Model");
+  assert.deepEqual(
+    [...checked.querySelectorAll(".finding-sources a.cite")].map(
+      (a) => a.getAttribute("href").split("/").slice(-1)[0],
+    ),
+    ["2019-01-12", "2009-04-14"],
+  );
+  assert.match(
+    checked.querySelector(".finding-target").textContent,
+    /Prevederea vizată/,
+  );
+  assert.equal(checked.querySelector(".unsourced"), null);
+  assert.match(unsourced.querySelector(".unsourced").textContent, /Fără sursă/);
+  assert.equal(unsourced.querySelector(".finding-evidence"), null);
+
+  checked.querySelector(".finding-evidence summary").click();
+  await wait(/nu are text/);
+  const [repealed, last] = checked.querySelectorAll(".evidence-source");
+  assert.match(repealed.textContent, /Abrogat: versiunea din 12 ianuarie 2019/);
+  assert.match(last.querySelector("blockquote").textContent, /se înțelege/);
+
+  invented.querySelector(".finding-evidence summary").click();
+  await wait(/Versiunea citată nu există în corpus/);
+  assert.match(
+    invented.querySelector(".citation-mismatch").textContent,
+    /din 14 aprilie 2009/,
+  );
 });

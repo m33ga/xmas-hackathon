@@ -1,8 +1,9 @@
 import dataclasses
+from datetime import date
 
 import pytest
 
-from coliziune.contracts import AmendmentOp, ChangeSet
+from coliziune.contracts import AmendmentOp, ChangeSet, ProvisionVersion
 from coliziune.tools.checks.references import broken_references
 from coliziune.tools.checks.run import run_checks
 from coliziune.tools.store import load_change_sets
@@ -29,7 +30,7 @@ def cited(text: str, change_set: ChangeSet | None = None) -> list[str]:
     """The explanations' cited units, for a new art. 326 alin. (4) with this text."""
     change_set = change_set or with_ops(insert(NEW_UNIT, text, "md/cp/art-326/alin-3"))
     findings = broken_references(fixture_store(), change_set, NEW_UNIT, text)
-    return [finding.explanation.split("adică la ")[1].split(", care")[0] for finding in findings]
+    return [finding.explanation.split("adică la ")[1].split(", ")[0] for finding in findings]
 
 
 def test_the_fixture_cites_two_units_that_do_not_exist():
@@ -45,7 +46,7 @@ def test_the_fixture_cites_two_units_that_do_not_exist():
     assert "„alin. (7)”, adică la art. 326 alin. (7)" in findings[0].explanation
     assert findings[0].citations == ["md/cp/art-326@2009-04-14"]  # the article it should be in
     assert "„art. 190²”, adică la art. 190^2" in findings[1].explanation
-    assert findings[1].citations == []  # nothing around art. 190² is in force
+    assert findings[1].citations == ["md/cp/art-326@2009-04-14"]  # nothing around art. 190²: the changed one
 
 
 @pytest.mark.parametrize(
@@ -91,6 +92,44 @@ def test_a_unit_the_change_set_repeals_is_broken():
     )
 
     assert cited(text, change_set) == ["art. 326 alin. (1)"]
+
+
+def test_a_repealed_article_is_cited_by_its_empty_and_its_last_version():
+    text = "(4) Se pedepsesc și acțiunile în sensul art. 125."
+    change_set = with_ops(insert(NEW_UNIT, text, "md/cp/art-326/alin-3")).model_copy(
+        update={"base_date": date(2026, 12, 20)}
+    )
+    old = ProvisionVersion(
+        provision_id="md/cp/art-125",
+        valid_from=date(2009, 4, 14),
+        valid_to=date(2019, 1, 12),
+        text="Articolul 125. Desfășurarea ilegală a activității de întreprinzător ...",
+        content_hash="art-125-old",
+    )
+    repealed = ProvisionVersion(
+        provision_id="md/cp/art-125", valid_from=date(2019, 1, 12), text="", content_hash="art-125-empty"
+    )
+    store = fixture_store()
+    store = dataclasses.replace(store, versions={**store.versions, "md/cp/art-125": [old, repealed]})
+
+    [finding] = broken_references(store, change_set, NEW_UNIT, text)
+
+    assert finding.citations == ["md/cp/art-125@2019-01-12", "md/cp/art-125@2009-04-14"]
+    assert "art. 125, prevedere abrogată din 2019-01-12" in finding.explanation
+    assert "Ultima redacție cu text este cea din 2009-04-14." in finding.explanation
+
+
+def test_a_unit_the_change_set_repeals_is_cited_by_the_version_it_removes():
+    text = "(4) Acțiunile prevăzute la alin. (1) ..."
+    change_set = with_ops(
+        insert(NEW_UNIT, text, "md/cp/art-326/alin-3"),
+        AmendmentOp(target="md/cp/art-326/alin-1", op="repeal", confidence="rule"),
+    )
+
+    [finding] = broken_references(fixture_store(), change_set, NEW_UNIT, text)
+
+    assert finding.citations == ["md/cp/art-326/alin-1@2009-04-14"]
+    assert "prevedere pe care modificarea o abrogă" in finding.explanation
 
 
 def test_run_checks_reports_broken_references_of_inserted_units():

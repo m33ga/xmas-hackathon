@@ -10,7 +10,15 @@ from pydantic_ai.mcp import MCPToolset
 from coliziune.contracts import ChangeSet, SearchHit
 from coliziune.harness.errors import ToolServerUnavailable
 from coliziune.harness.prompts import change_set_prompt
-from coliziune.harness.retrieval import fuse, parse_hits, queries, retrieve
+from coliziune.harness.retrieval import (
+    cited_articles,
+    effect_queries,
+    fuse,
+    parse_hits,
+    queries,
+    rag_context,
+    retrieve,
+)
 from tests.harness.sample_tools import server
 
 HERE = Path(__file__).parent
@@ -77,3 +85,27 @@ def test_retrieve_reports_a_search_tool_that_fails():
 
     with pytest.raises(ToolServerUnavailable, match=r"search_semantic.*embedding server unreachable"):
         asyncio.run(retrieve(MCPToolset(failing), CHANGE_SET))
+
+
+def with_text(text: str, target: str = "md/cp/art-324/alin-1", op: str = "replace") -> ChangeSet:
+    changed = CHANGE_SET.ops[0].model_copy(update={"target": target, "op": op, "text": text})
+    return CHANGE_SET.model_copy(update={"ops": [changed]})
+
+
+def test_a_sanction_in_new_text_asks_what_the_sanction_decides():
+    assert len(effect_queries(CHANGE_SET)) == 2  # "se pedepsesc cu închisoare de până la 5 ani"
+    assert effect_queries(with_text("(1) Prin termen se înțelege ...")) == []
+
+
+def test_cited_articles_are_the_other_articles_the_new_text_names():
+    change_set = with_text("(5) ... în condițiile alin. (1), ale art. 324 și în sensul art. 125 și 241.")
+
+    assert cited_articles(change_set) == ["md/cp/art-125", "md/cp/art-241"]
+
+
+def test_rag_context_starts_with_the_changed_provision_and_has_no_repeats():
+    context, calls = asyncio.run(rag_context(MCPToolset(server), CHANGE_SET, limit=3))
+
+    assert context[0].version == "md/cp/art-324/alin-1@2009-04-14"
+    assert len({hit.version for hit in context}) == len(context)
+    assert calls == 1 + 2 + 2  # the changed provision, both searches, two semantic sanction queries

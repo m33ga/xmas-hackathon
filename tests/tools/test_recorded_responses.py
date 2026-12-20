@@ -53,11 +53,15 @@ def test_recorded_results_follow_the_contracts(path: Path):
 
 def test_penalty_cut_recording_has_the_text_in_force_and_who_cites_it():
     recording = json.loads((RECORDINGS / "manual-cp-326-penalty-cut.json").read_text(encoding="utf-8"))
-    calls = {call["tool"]: call for call in recording["calls"]}
+    calls: dict = {}
+    for call in recording["calls"]:
+        calls.setdefault(call["tool"], call)  # the first call of each tool: the per-operation query
 
     assert calls["get_provision"]["result"]["version"] == "md/cp/art-326/alin-1@2009-04-14"
     assert [hit["from_id"] for hit in calls["who_cites"]["result"]] == ["md/cp/art-326/alin-3"]
     assert calls["search_text"]["result"][0]["id"].startswith("md/cp/art-326")
+    searched = [c for c in recording["calls"] if c["tool"] == "search_semantic"]
+    assert any(hit["id"].startswith("md/cp/art-60") for c in searched for hit in c["result"])
 
 
 def test_planned_calls_ask_who_cites_once_per_target():
