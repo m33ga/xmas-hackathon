@@ -41,6 +41,7 @@ OpenLex moves the knowledge out of the model and into a local corpus and tools. 
 - **What runs on it:** Postgres with the corpus and index, the daily jobs, the tool server, the API and the model server with a quantised small model.
 - **Proof:** the exact machine, its price, and the latency, memory and energy per review are measured and published. See [evaluation.md](evaluation.md) (claim C5).
 - **Large model:** the large reference model is only used to compare results; it is never needed to run OpenLex.
+- **Without a GPU:** on an ordinary office laptop (AMD Ryzen 7 5800HS, 16 GB RAM, no discrete GPU), Qwen3 4B Q4 in LM Studio gives a bare review in about a minute and a harness review in about 30 minutes (10 tool calls, about 30,000 tokens read), with every citation checked against the corpus. Enough for a member drafting a change overnight, not for a live queue: that needs the GPU above. Set `timeout` on the model entry for such a machine ([contracts.md](contracts.md#8-model-registry)).
 
 ### Avoid relying on distillation from closed models
 
