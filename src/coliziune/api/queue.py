@@ -6,6 +6,7 @@ a sweep over stored change sets, so the bill sync does not need to know about re
 """
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -17,7 +18,7 @@ from psycopg.types.json import Jsonb
 from coliziune.contracts import ChangeSet, ModelRegistry, ReviewResult
 from coliziune.contracts.review import Mode
 from coliziune.db.runs import record_run
-from coliziune.harness.errors import NotReviewable, ReviewFailed, ServiceUnavailable
+from coliziune.harness.errors import ModelUnavailable, NotReviewable, ReviewFailed, ServiceUnavailable
 from coliziune.harness.review import DEFAULT_TOOL_BUDGET, run_review
 
 log = logging.getLogger(__name__)
@@ -105,15 +106,21 @@ def enqueue_unreviewed_bills(conn: psycopg.Connection, model: str, mode: Mode = 
     return len(rows)
 
 
-def claim_next(conn: psycopg.Connection, max_priority: int | None = None) -> QueuedReview | None:
-    """Mark the most urgent queued review as running and return it, or None when there is none."""
+def claim_next(
+    conn: psycopg.Connection, max_priority: int | None = None, skip_models: Sequence[str] = ()
+) -> QueuedReview | None:
+    """Mark the most urgent queued review as running and return it, or None when there is none.
+
+    Reviews for `skip_models` (models found down in this pass) are left in the queue.
+    """
     with conn.transaction():
         row = conn.execute(
             "update review set status = 'running', started_at = now() where id = ("
             "  select id from review where status = 'queued' and (%s::int is null or priority <= %s)"
+            "  and model <> all(%s)"
             "  order by priority, created_at for update skip locked limit 1"
             ") returning id, change_set_id, revision, model, mode, priority, tool_budget",
-            (max_priority, max_priority),
+            (max_priority, max_priority, list(skip_models)),
         ).fetchone()
     return QueuedReview(*row) if row else None
 
@@ -200,18 +207,25 @@ def work(
 ) -> dict[str, int]:
     """Run queued reviews until the queue is empty or `limit` is reached; logged as a `review-queue` run.
 
-    Needs an autocommit connection. When the model or tool server is down it leaves the review queued and
-    raises ServiceUnavailable, which the run log records.
+    Needs an autocommit connection. When the tool server is down it leaves the review queued and raises
+    ServiceUnavailable, which the run log records. When one model is down, its reviews stay queued and the
+    reviews of other models still run; the pass then raises that model's ModelUnavailable.
     """
     stats = {"done": 0, "failed": 0}
+    down: dict[str, ModelUnavailable] = {}
     with record_run(conn, "review-queue") as run:
         run.stats = stats
         stats["requeued"] = requeue_interrupted(conn)
         while limit is None or stats["done"] + stats["failed"] < limit:
-            job = claim_next(conn, max_priority)
+            job = claim_next(conn, max_priority, skip_models=list(down))
             if job is None:
                 break
-            stats[run_one(conn, job, registry)] += 1
+            try:
+                stats[run_one(conn, job, registry)] += 1
+            except ModelUnavailable as error:  # run_one put it back in the queue
+                down[job.model] = error
+        if down:
+            raise next(iter(down.values()))
     return stats
 
 
