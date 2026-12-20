@@ -1007,6 +1007,20 @@ textarea::placeholder,
 .searchform .fl {
   margin-top: 0;
 }
+.searchform label {
+  min-width: 0;
+}
+/* Safari on iOS draws date fields at its own minimum width and lets them spill into the next field:
+   make the date field obey its box like any other input. */
+.inp[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-width: 0;
+}
+.inp[type="date"]::-webkit-date-and-time-value {
+  text-align: left;
+}
 .hit {
   padding: 18px 20px;
   border-top: 1px solid var(--line);
@@ -2005,6 +2019,18 @@ blockquote {
   }
   .entry-arrow {
     display: none;
+  }
+  .searchform {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: end;
+  }
+  .searchform .grow,
+  .searchform button {
+    grid-column: 1 / -1;
+  }
+  .searchform button {
+    justify-content: center;
   }
   .register-tools,
   .search {
