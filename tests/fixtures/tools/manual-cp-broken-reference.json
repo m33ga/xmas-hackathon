@@ -133,6 +133,186 @@
       ]
     },
     {
+      "tool": "search_text",
+      "arguments": {
+        "query": "clasificarea infracțiunilor în funcție de pedeapsa maximă cu închisoare prevăzută de lege",
+        "as_of": "2026-12-19",
+        "limit": 5
+      },
+      "result": [
+        {
+          "id": "md/cp/art-16",
+          "version": "md/cp/art-16@2009-04-14",
+          "heading": "Clasificarea infracțiunilor",
+          "snippet": "Articolul 16. Clasificarea infracțiunilor\n(1) În funcție de caracterul și gradul prejudiciabil, infracțiunile prevăzute de prezentul cod sînt clas...",
+          "score": 8.9706
+        },
+        {
+          "id": "md/cp/art-16/alin-2",
+          "version": "md/cp/art-16/alin-2@2009-04-14",
+          "heading": "Clasificarea infracțiunilor",
+          "snippet": "(2) Infracțiuni ușoare se consideră faptele pentru care legea penală prevede în calitate de pedeapsă maximă pedeapsa închisorii pe un t...",
+          "score": 6.8889
+        },
+        {
+          "id": "md/cp/art-16/alin-5",
+          "version": "md/cp/art-16/alin-5@2009-04-14",
+          "heading": "Clasificarea infracțiunilor",
+          "snippet": "(5) Infracțiuni deosebit de grave se consideră infracțiunile săvîrșite cu intenție pentru care legea penală prevede pedeapsa maximă cu ...",
+          "score": 6.8889
+        },
+        {
+          "id": "md/cp/art-16/alin-3",
+          "version": "md/cp/art-16/alin-3@2009-04-14",
+          "heading": "Clasificarea infracțiunilor",
+          "snippet": "(3) Infracțiuni mai puțin grave se consideră faptele pentru care legea penală prevede pedeapsa maximă cu închisoare pe un termen de pîn...",
+          "score": 6.875
+        },
+        {
+          "id": "md/cp/art-16/alin-4",
+          "version": "md/cp/art-16/alin-4@2009-04-14",
+          "heading": "Clasificarea infracțiunilor",
+          "snippet": "(4) Infracțiuni grave se consideră faptele pentru care legea penală prevede pedeapsa maximă cu închisoare pe un termen de pînă la 12 an...",
+          "score": 6.875
+        }
+      ]
+    },
+    {
+      "tool": "search_semantic",
+      "arguments": {
+        "query": "clasificarea infracțiunilor în funcție de pedeapsa maximă cu închisoare prevăzută de lege",
+        "as_of": "2026-12-19",
+        "limit": 5
+      },
+      "result": [
+        {
+          "id": "md/cp/art-16/alin-5",
+          "version": "md/cp/art-16/alin-5@2009-04-14",
+          "heading": "Clasificarea infracțiunilor",
+          "snippet": "(5) Infracțiuni deosebit de grave se consideră infracțiunile săvîrșite cu intenție pentru care legea penală prevede pedeapsa maximă cu închisoare pe un termen ce depășește 12 ani.",
+          "score": 0.6966
+        },
+        {
+          "id": "md/cp/art-16",
+          "version": "md/cp/art-16@2009-04-14",
+          "heading": "Clasificarea infracțiunilor",
+          "snippet": "Articolul 16. Clasificarea infracțiunilor\n(1) În funcție de caracterul și gradul prejudiciabil, infracțiunile prevăzute de prezentul cod sînt clasificate în următoarele categorii: ușoare, mai puțin grave, grave, deosebit de grave și excepți...",
+          "score": 0.6823
+        },
+        {
+          "id": "md/cp/art-16/alin-4",
+          "version": "md/cp/art-16/alin-4@2009-04-14",
+          "heading": "Clasificarea infracțiunilor",
+          "snippet": "(4) Infracțiuni grave se consideră faptele pentru care legea penală prevede pedeapsa maximă cu închisoare pe un termen de pînă la 12 ani inclusiv.",
+          "score": 0.6776
+        },
+        {
+          "id": "md/cp/art-16/alin-3",
+          "version": "md/cp/art-16/alin-3@2009-04-14",
+          "heading": "Clasificarea infracțiunilor",
+          "snippet": "(3) Infracțiuni mai puțin grave se consideră faptele pentru care legea penală prevede pedeapsa maximă cu închisoare pe un termen de pînă la 5 ani inclusiv.",
+          "score": 0.6753
+        },
+        {
+          "id": "md/cp/art-16/alin-2",
+          "version": "md/cp/art-16/alin-2@2009-04-14",
+          "heading": "Clasificarea infracțiunilor",
+          "snippet": "(2) Infracțiuni ușoare se consideră faptele pentru care legea penală prevede în calitate de pedeapsă maximă pedeapsa închisorii pe un termen de pînă la 2 ani inclusiv.",
+          "score": 0.6719
+        }
+      ]
+    },
+    {
+      "tool": "search_text",
+      "arguments": {
+        "query": "termenele de prescripție a tragerii la răspundere penală după categoria infracțiunii",
+        "as_of": "2026-12-19",
+        "limit": 5
+      },
+      "result": [
+        {
+          "id": "md/cp/art-60",
+          "version": "md/cp/art-60@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "Articolul 60. Prescripția tragerii la răspundere penală\n(1) Persoana se liberează de răspundere penală dacă din ziua săvîrșirii infracțiunii au e...",
+          "score": 6.9811
+        },
+        {
+          "id": "md/cp/art-60/alin-1",
+          "version": "md/cp/art-60/alin-1@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "(1) Persoana se liberează de răspundere penală dacă din ziua săvîrșirii infracțiunii au expirat următoarele termene:\na) 2 ani de la săvîrșirea unei infracțiuni...",
+          "score": 6.9286
+        },
+        {
+          "id": "md/cp/art-60/alin-4",
+          "version": "md/cp/art-60/alin-4@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "(4) Prescripția se va întrerupe dacă, pînă la expirarea termenelor prevăzute la alin.(1), persoana va săvîrși o infracțiune pentru care...",
+          "score": 6.9091
+        },
+        {
+          "id": "md/cp/art-60/alin-7",
+          "version": "md/cp/art-60/alin-7@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "(7) Termenele prescripției de tragere la răspundere penală se reduc pe jumătate pentru persoanele care la data săvîrșirii infracțiuni...",
+          "score": 6.9091
+        },
+        {
+          "id": "md/cp/art-60/alin-5",
+          "version": "md/cp/art-60/alin-5@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "(5) Curgerea prescripției se suspendă dacă persoana care a săvîrșit infracțiunea se sustrage de la urmărirea penală sau de la judecată. În aceste...",
+          "score": 5.9286
+        }
+      ]
+    },
+    {
+      "tool": "search_semantic",
+      "arguments": {
+        "query": "termenele de prescripție a tragerii la răspundere penală după categoria infracțiunii",
+        "as_of": "2026-12-19",
+        "limit": 5
+      },
+      "result": [
+        {
+          "id": "md/cp/art-60/alin-7",
+          "version": "md/cp/art-60/alin-7@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "(7) Termenele prescripției de tragere la răspundere penală se reduc pe jumătate pentru persoanele care la data săvîrșirii infracțiunii erau minori.",
+          "score": 0.7432
+        },
+        {
+          "id": "md/cp/art-60/alin-1/lit-a",
+          "version": "md/cp/art-60/alin-1/lit-a@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "a) 2 ani de la săvîrșirea unei infracțiuni ușoare;",
+          "score": 0.6367
+        },
+        {
+          "id": "md/cp/art-60/alin-1/lit-c",
+          "version": "md/cp/art-60/alin-1/lit-c@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "c) 15 ani de la săvîrșirea unei infracțiuni grave;",
+          "score": 0.6325
+        },
+        {
+          "id": "md/cp/art-60/alin-2",
+          "version": "md/cp/art-60/alin-2@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "(2) Prescripția curge din ziua săvîrșirii infracțiunii și pînă la data rămînerii definitive a hotărîrii instanței de judecată.",
+          "score": 0.617
+        },
+        {
+          "id": "md/cp/art-60/alin-3",
+          "version": "md/cp/art-60/alin-3@2009-04-14",
+          "heading": "Prescripția tragerii la răspundere penală",
+          "snippet": "(3) În cazul săvîrșirii de către persoană a unei noi infracțiuni, prescripția se calculează pentru fiecare infracțiune separat.",
+          "score": 0.6153
+        }
+      ]
+    },
+    {
       "tool": "apply_change_set",
       "arguments": {
         "id": "manual-9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c62",
@@ -167,7 +347,9 @@
           "title": "Trimitere la o prevedere care nu există",
           "explanation": "Textul nou trimite la „art. 190²”, adică la art. 190^2, care nu există în versiunea în vigoare la 2026-12-19 și nu este introdusă de modificare.",
           "target": "md/cp/art-326/alin-4",
-          "citations": [],
+          "citations": [
+            "md/cp/art-326@2009-04-14"
+          ],
           "source": "check"
         }
       ]

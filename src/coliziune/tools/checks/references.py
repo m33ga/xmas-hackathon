@@ -6,6 +6,11 @@ parser) and grouped the way the corpus links them (`corpus/links.py`): "art.60 �
 article of the changed unit. A citation followed by the name of another act ("din Codul de procedură
 penală") is about that act and is not checked here. A cited unit exists when it is in force on the base
 date and the change set does not repeal it, or when the change set inserts it or a unit around it.
+
+Each finding cites what shows the reference is broken: for a repealed unit, its empty version in force on
+the base date and its last version with text; for a unit the change set repeals, the version it removes;
+for a unit that never existed, the closest unit around it in force. When none of these exists, the finding
+cites the changed unit, or the closest unit around it, as in force on the base date.
 """
 
 import re
@@ -43,7 +48,7 @@ def broken_references(store: Store, change_set: ChangeSet, target: str, text: st
             if cited in seen or cited == target or _exists(store, cited, day, inserted, repealed):
                 continue
             seen.add(cited)
-            findings.append(_finding(store, target, written, cited, day))
+            findings.append(_finding(store, target, written, cited, day, cited in repealed))
     return findings
 
 
@@ -101,26 +106,47 @@ def _exists(store: Store, pid: str, day: date, inserted: set[str], repealed: set
     return version is not None and bool(version.text)
 
 
-def _finding(store: Store, target: str, written: str, cited: str, day: date) -> Finding:
-    nearest = _nearest_in_force(store, cited, day)
-    where = f" În vigoare este doar {_human(nearest.provision_id)}." if nearest else ""
+def _finding(store: Store, target: str, written: str, cited: str, day: date, repealed: bool) -> Finding:
+    evidence, why = _evidence(store, cited, day, repealed)
+    anchor = _nearest_in_force(store, target, day, include_self=True)
+    citations = [version.version_id for version in evidence]
+    if not citations and anchor is not None:
+        citations = [anchor.version_id]
     return Finding(
         kind="broken_reference",
         severity="high",
         title="Trimitere la o prevedere care nu există",
-        explanation=(
-            f"Textul nou trimite la „{written}”, adică la {_human(cited)}, care nu există în versiunea în "
-            f"vigoare la {day.isoformat()} și nu este introdusă de modificare.{where}"
-        ),
+        explanation=f"Textul nou trimite la „{written}”, adică la {_human(cited)}, {why}",
         target=target,
-        citations=[nearest.version_id] if nearest else [],
+        citations=citations,
         source="check",
     )
 
 
-def _nearest_in_force(store: Store, pid: str, day: date) -> ProvisionVersion | None:
-    """The closest unit around `pid` in force on `day`, to ground the finding; None when there is none."""
-    for around in enclosing_ids(pid)[1:]:
+def _evidence(store: Store, pid: str, day: date, repealed: bool) -> tuple[list[ProvisionVersion], str]:
+    """The versions that show `pid` will not exist on `day`, and the reason, in Romanian."""
+    current = store.version_at(pid, day)
+    if repealed and current is not None and current.text:
+        return [current], "prevedere pe care modificarea o abrogă."
+    earlier = [v for v in store.history(pid) if v.valid_from <= day and v.text]
+    last = earlier[-1] if earlier else None
+    if current is not None or last is not None:
+        evidence = [v for v in (current, last) if v is not None]
+        since = current.valid_from if current is not None else last.valid_to  # type: ignore[union-attr]
+        when = f" din {since.isoformat()}" if since else ""
+        shown = f" Ultima redacție cu text este cea din {last.valid_from.isoformat()}." if last else ""
+        return evidence, f"prevedere abrogată{when} pe care modificarea nu o reintroduce.{shown}"
+    nearest = _nearest_in_force(store, pid, day)
+    where = f" În vigoare este doar {_human(nearest.provision_id)}." if nearest else ""
+    why = f"care nu există în versiunea în vigoare la {day.isoformat()} și nu este introdusă de modificare."
+    return [nearest] if nearest else [], why + where
+
+
+def _nearest_in_force(
+    store: Store, pid: str, day: date, *, include_self: bool = False
+) -> ProvisionVersion | None:
+    """The closest unit around `pid` (or `pid` itself) in force on `day`; None when there is none."""
+    for around in enclosing_ids(pid)[0 if include_self else 1 :]:
         version = store.version_at(around, day)
         if version is not None and version.text:
             return version

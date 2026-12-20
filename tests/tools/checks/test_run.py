@@ -34,8 +34,16 @@ def test_harsher_penalty_gives_category_and_limitation_findings():
         ("category_change", "medium", TARGET),
         ("limitation_change", "medium", TARGET),
     ]
-    assert findings[0].citations == [f"{TARGET}@2009-04-14", "md/cp/art-16@2009-04-14"]
-    assert findings[1].citations == [f"{TARGET}@2009-04-14", "md/cp/art-60@2009-04-14"]
+    assert findings[0].citations == [
+        f"{TARGET}@2009-04-14",
+        "md/cp/art-16/alin-3@2009-04-14",
+        "md/cp/art-16/alin-4@2009-04-14",
+    ]
+    assert findings[1].citations == [
+        f"{TARGET}@2009-04-14",
+        "md/cp/art-60/alin-1/lit-b@2009-04-14",
+        "md/cp/art-60/alin-1/lit-c@2009-04-14",
+    ]
     assert "din categoria „mai puțin gravă” în categoria „gravă”" in findings[0].explanation
 
 

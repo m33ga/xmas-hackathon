@@ -21,7 +21,7 @@ from pydantic_ai.exceptions import ModelRetry
 from pydantic_ai.mcp import MCPToolset
 
 from coliziune.contracts import ChangeSet, ProvisionId
-from coliziune.harness.retrieval import queries
+from coliziune.harness.retrieval import effect_queries, queries
 from coliziune.tools.server import fake_server
 from coliziune.tools.store import FIXTURE_CORPUS
 
@@ -47,7 +47,7 @@ def planned_calls(change_set: ChangeSet) -> list[Call]:
     unique_ids = list(dict.fromkeys(ids))
     calls: list[Call] = [("get_provision", {"id": pid, "as_of": as_of}) for pid in unique_ids]
     calls += [("who_cites", {"id": target, "as_of": as_of}) for target in targets]
-    for query in dict.fromkeys(queries(change_set)):
+    for query in dict.fromkeys(queries(change_set) + effect_queries(change_set)):
         calls += [(tool, {"query": query, "as_of": as_of, "limit": SEARCH_LIMIT}) for tool in SEARCH_TOOLS]
     calls += [("apply_change_set", {"id": change_set.id, "provision_id": target}) for target in targets]
     calls.append(("run_checks", {"change_set_id": change_set.id}))
