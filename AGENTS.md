@@ -29,9 +29,9 @@ docs/               # System design: architecture, data pipeline, contracts, wor
 ## Key Entry Points
 | File | Purpose |
 |------|---------|
-| `src/coliziune/cli.py` | `coliziune` command line (planned) |
-| `src/coliziune/contracts/` | Shared data formats (planned) |
-| `docs/contracts.md` | Source of truth for interfaces until the contracts package exists |
+| `src/coliziune/cli.py` | `coliziune` command line: sources, corpus, reviews, API, ops (`uv run coliziune --help`) |
+| `src/coliziune/contracts/` | Shared data formats: ids, change sets, reviews, model registry |
+| `docs/contracts.md` | Source of truth for interfaces; `contracts/` implements them |
 
 ## Documentation
 | Document | Path | Description |
