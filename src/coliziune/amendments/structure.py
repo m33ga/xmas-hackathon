@@ -31,6 +31,13 @@ _CLAUSE_START_RE = re.compile(
 _NUMBERED_LINE_RE = re.compile(r"(\d+)\.[ \t]+(?=\S)")
 _CLAUSE_END = (";", ".", ":", "”", "”;", "”.")
 _AWAITS_CONTENT_RE = re.compile(r"(?:cuprins|conținut)\s*:\s*$")
+_VERB_RE = re.compile(
+    r"\b(?:va\s+avea|vor\s+avea|devine|devin|se\s+(?:completează|introduce|adaugă|abrogă|substituie|substitute"
+    r"|înlocuiesc|înlocuiește|exclud|exclude|modifică))\b",
+    re.IGNORECASE,
+)
+"""A clause is a sentence with its verb: before the verb, a new line that looks like an instruction
+(`cuvintele „femeilor și”` / `se exclud.`) still continues the same clause."""
 
 
 @dataclass
@@ -108,6 +115,11 @@ def _split_points(body: str) -> list[tuple[int, int, str]]:
     ]
 
 
+def _unquoted(lines: list[str]) -> str:
+    """The text of a clause so far, without the words inside quotes."""
+    return re.sub(r"„[^„”]*”", "„”", " ".join(lines))
+
+
 def split_clauses(text: str) -> list[str]:
     """Clauses of one point, each as written (lines kept)."""
     clauses: list[list[str]] = []
@@ -123,6 +135,7 @@ def split_clauses(text: str) -> list[str]:
             and previous.endswith(_CLAUSE_END)
             and _CLAUSE_START_RE.match(line) is not None
             and not _AWAITS_CONTENT_RE.search(previous)
+            and (previous.endswith((";", ".", ":")) or _VERB_RE.search(_unquoted(clauses[-1])) is not None)
         )
         if not clauses or starts_clause:
             clauses.append([])

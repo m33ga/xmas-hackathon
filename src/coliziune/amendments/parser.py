@@ -283,14 +283,18 @@ def _insert_ops(
     kind, values = _new_units(after, content)
     if parent is not None and parent.leaf.kind == kind:
         parent = parent.parent  # "La articolul 284, se introduce alin. (2¹)" names the article, not a sibling
-    texts = _split_units(content, kind, values)
+    texts = _split_units(_QUOTE_BOUNDARY_RE.sub("\n", content), kind, values)
     ops = []
-    for value, text in zip(values, texts, strict=True):
+    for index, (value, text) in enumerate(zip(values, texts, strict=True)):
         target = _unit_id(act, parent, kind, value)
         if next_unit is not None:
             ops.append(_op(target, "insert", source, text=text, position=Position(before=str(next_unit))))
             anchor, next_unit = target, None
             continue
+        if index > 0 and previous_sibling(value) != values[index - 1]:
+            # "alineatele (5¹) și (6³)": (6³) does not follow (5¹) but its own previous number; when that
+            # unit is not in force, the replay places the new one among the siblings by its number.
+            anchor = None
         if anchor is None:
             prev = previous_sibling(value)
             if prev is None:

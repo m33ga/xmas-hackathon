@@ -1,7 +1,7 @@
 import pytest
 
 from coliziune.contracts import ProvisionVersion
-from coliziune.tools.checks.safeguards import removed_safeguards
+from coliziune.tools.checks.safeguards import removed_safeguards, repealed_safeguards
 from tests.tools.examples import BASE, fixture_store
 
 ART_326 = "md/cp/art-326/alin-1"
@@ -105,3 +105,62 @@ def test_nothing_removed(before: str, after: str):
 
 def test_one_of_two_occurrences_removed():
     assert removed("numai X și numai Y", "numai X și Y") == [("medium", "„numai”")]
+
+
+ART_91_5 = (
+    "(5) Persoana care execută pedeapsa detențiunii pe viață poate fi liberată condiționat de pedeapsă "
+    "înainte de termen dacă instanța de judecată consideră că nu mai există necesitatea executării de mai "
+    "departe a pedepsei în baza unei evaluări care ia în considerare realizarea programului individual de "
+    "executare a pedepsei, precum și un risc scăzut de recidivă, care să justifice liberarea înainte de "
+    "executarea completă a pedepsei."
+)
+ART_91_6_3 = (
+    "(6³) Prevederile alin. (1), (3), (4) și (6) nu se aplică persoanei condamnate la detențiune pe viață "
+    "a cărei pedeapsă a fost comutată în închisoare potrivit actului de amnistie sau grațiere."
+)
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "expected"),
+    [
+        pytest.param(
+            ART_91_5,
+            ART_91_5.replace(", precum și un risc scăzut de recidivă", ""),
+            [("high", "„risc scăzut de recidivă”")],
+            id="low-risk-of-reoffending",
+        ),
+        pytest.param(
+            "d) la 30 de ani de închisoare, dacă este condamnată la detenţiune pe viaţă, cu condiţia lipsei "
+            "riscului de recidivă, constatată de un expert psiholog judiciar atestat",
+            "d) la 30 de ani de închisoare, dacă este condamnată la detenţiune pe viaţă",
+            [("high", "„cu condiţia”, „lipsei riscului de recidivă”, „expert psiholog”")],
+            id="amnesty-law-2021-art-7-lit-d",
+        ),
+        pytest.param(
+            ART_91_6_3,
+            "(6³) Prevederile alin. (1) se aplică și persoanei condamnate la detențiune pe viață.",
+            [("high", "„nu se aplică”")],
+            id="exclusion",
+        ),
+    ],
+)
+def test_exclusions_and_conditions_of_a_benefit(before: str, after: str, expected: list[tuple[str, str]]):
+    assert removed(before, after) == expected
+
+
+def test_a_repealed_exclusion_is_a_removed_safeguard():
+    [finding] = repealed_safeguards(version(ART_91_6_3, "md/cp/art-91/alin-6-3"))
+
+    assert (finding.kind, finding.severity, finding.target) == (
+        "removed_safeguard",
+        "high",
+        "md/cp/art-91/alin-6-3",
+    )
+    assert finding.title == "Se elimină o excludere de la aplicare"
+    assert finding.explanation.startswith("Unitatea abrogată conține „nu se aplică”, formulare care exclude")
+    assert finding.citations == ["md/cp/art-91/alin-6-3@2009-04-14"]
+
+
+def test_a_repealed_offence_does_not_remove_its_mental_element():
+    """Repealing an offence that needed intent narrows liability: only exclusions and conditions count."""
+    assert repealed_safeguards(version("Faptele săvîrșite cu intenție numai în public se pedepsesc")) == []
