@@ -1845,6 +1845,10 @@ blockquote {
 .curtxt .fl {
   margin: 0 0 4px;
 }
+.curtxt .use-current {
+  display: flex;
+  margin-top: 10px;
+}
 .chg label > .fl {
   margin-top: 14px;
 }

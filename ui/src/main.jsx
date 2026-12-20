@@ -2095,7 +2095,25 @@ function restoreDraft(key) {
 const blank = () => ({ action: "edit", target: "", text: "" });
 const provisionPattern = String.raw`md/[a-z0-9\-]+/[a-z0-9\/\-]+`;
 
-function CurrentText({ target: typed, date }) {
+// Puts the text in force into the proposed text: on demand, or once by itself for the provision the
+// editor was opened from, so a member edits the law's wording instead of typing it again.
+function UseCurrentText({ text, autofill, onUse }) {
+  useEffect(() => {
+    if (autofill && text) onUse(text);
+    // Only when this text first arrives, not on every render.
+  }, [text]);
+  return (
+    <button
+      type="button"
+      className="btn use-current"
+      onClick={() => onUse(text)}
+    >
+      Folosește textul în vigoare
+    </button>
+  );
+}
+
+function CurrentText({ target: typed, date, autofill = false, onUse }) {
   // Waits for typing to pause before asking for the text in force.
   const [target, setTarget] = useState(typed);
   useEffect(() => {
@@ -2116,6 +2134,9 @@ function CurrentText({ target: typed, date }) {
         <div className="curtxt">
           <span className="fl">Textul în vigoare</span>
           {v.text === "" ? "Abrogat." : v.text || "Text indisponibil."}
+          {onUse && v.text && (
+            <UseCurrentText text={v.text} autofill={autofill} onUse={onUse} />
+          )}
         </div>
       )}
     </Load>
@@ -2457,6 +2478,17 @@ function Editor({ id, arg, view, source, token }) {
                           <CurrentText
                             target={edit.target}
                             date={draft.base_date}
+                            autofill={
+                              edit.action === "edit" &&
+                              view === "edit" &&
+                              edit.target === id &&
+                              !edit.text
+                            }
+                            onUse={
+                              edit.action === "edit"
+                                ? (text) => change({ text })
+                                : undefined
+                            }
                           />
                         )}
                         {edit.action !== "repeal" && (
