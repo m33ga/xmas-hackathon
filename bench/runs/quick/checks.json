@@ -1,0 +1,71 @@
+{
+ "cp-dangling-art-166-alin-3": [
+  {
+   "kind": "broken_reference",
+   "severity": "high",
+   "title": "Trimitere la o prevedere care nu există",
+   "explanation": "Textul nou trimite la „alin.(6)”, adică la art. 166 alin. (6), care nu există în versiunea în vigoare la 2026-12-19 și nu este introdusă de modificare. În vigoare este doar art. 166.",
+   "target": "md/cp/art-166/alin-3",
+   "citations": [
+    "md/cp/art-166@2009-04-14"
+   ],
+   "source": "check"
+  }
+ ],
+ "cp-dangling-art-57-alin-2": [
+  {
+   "kind": "broken_reference",
+   "severity": "high",
+   "title": "Trimitere la o prevedere care nu există",
+   "explanation": "Textul nou trimite la „alin.(5)”, adică la art. 57 alin. (5), care nu există în versiunea în vigoare la 2026-12-19 și nu este introdusă de modificare. În vigoare este doar art. 57.",
+   "target": "md/cp/art-57/alin-2",
+   "citations": [
+    "md/cp/art-57@2009-04-14"
+   ],
+   "source": "check"
+  }
+ ],
+ "cp-dangling-art-76-alin-2": [
+  {
+   "kind": "broken_reference",
+   "severity": "high",
+   "title": "Trimitere la o prevedere care nu există",
+   "explanation": "Textul nou trimite la „alin.(6)”, adică la art. 76 alin. (6), care nu există în versiunea în vigoare la 2026-12-19 și nu este introdusă de modificare. În vigoare este doar art. 76.",
+   "target": "md/cp/art-76/alin-2",
+   "citations": [
+    "md/cp/art-76@2009-04-14"
+   ],
+   "source": "check"
+  }
+ ],
+ "cp-penalty-art-138-alin-1-10-to-11": [],
+ "cp-penalty-art-278-1-alin-1-10-to-15": [
+  {
+   "kind": "category_change",
+   "severity": "medium",
+   "title": "Infracțiunea devine mai gravă",
+   "explanation": "Pedeapsa maximă se schimbă de la închisoare de până la 10 ani la închisoare de până la 15 ani. Conform art. 16, infracțiunea trece din categoria „gravă” în categoria „deosebit de gravă”.",
+   "target": "md/cp/art-278-1/alin-1",
+   "citations": [
+    "md/cp/art-278-1/alin-1@2009-04-14",
+    "md/cp/art-16/alin-4@2009-04-14",
+    "md/cp/art-16/alin-5@2009-04-14"
+   ],
+   "source": "check"
+  },
+  {
+   "kind": "limitation_change",
+   "severity": "medium",
+   "title": "Termenul de prescripție se prelungește",
+   "explanation": "Infracțiunea trece din categoria „gravă” în categoria „deosebit de gravă”, așa că termenul de prescripție a tragerii la răspundere penală (art. 60 alin. (1)) se schimbă de la 15 ani la 20 de ani.",
+   "target": "md/cp/art-278-1/alin-1",
+   "citations": [
+    "md/cp/art-278-1/alin-1@2009-04-14",
+    "md/cp/art-60/alin-1/lit-c@2009-04-14",
+    "md/cp/art-60/alin-1/lit-d@2009-04-14"
+   ],
+   "source": "check"
+  }
+ ],
+ "cp-penalty-art-351-alin-2-4-to-5": []
+}

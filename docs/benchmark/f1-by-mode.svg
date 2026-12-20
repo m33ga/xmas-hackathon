@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" font-family="Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-label="Finding F1 by mode (higher is better)">
+<rect width="960" height="540" fill="#ffffff"/>
+<text x="80" y="44" font-size="24" font-weight="600" fill="#191919">Finding F1 by mode (higher is better)</text>
+<text x="80" y="72" font-size="15" fill="#666666">Same cases, same prompts; bars are 95% bootstrap intervals</text>
+<rect x="80" y="94" width="14" height="14" rx="3" fill="#257de0"/>
+<text x="100" y="106" font-size="15" fill="#191919">qwen3-4b-2507-q4-structured</text>
+<rect x="365.5" y="94" width="14" height="14" rx="3" fill="#f47230"/>
+<text x="385.5" y="106" font-size="15" fill="#191919">gemma-3-4b-q4-structured</text>
+<line x1="80" x2="920" y1="470.0" y2="470.0" stroke="#666666" stroke-width="1"/>
+<text x="70" y="475.0" font-size="13" fill="#666666" text-anchor="end">0.00</text>
+<line x1="80" x2="920" y1="385.0" y2="385.0" stroke="#e6e6e6" stroke-width="1"/>
+<text x="70" y="390.0" font-size="13" fill="#666666" text-anchor="end">0.25</text>
+<line x1="80" x2="920" y1="300.0" y2="300.0" stroke="#e6e6e6" stroke-width="1"/>
+<text x="70" y="305.0" font-size="13" fill="#666666" text-anchor="end">0.50</text>
+<line x1="80" x2="920" y1="215.0" y2="215.0" stroke="#e6e6e6" stroke-width="1"/>
+<text x="70" y="220.0" font-size="13" fill="#666666" text-anchor="end">0.75</text>
+<line x1="80" x2="920" y1="130.0" y2="130.0" stroke="#e6e6e6" stroke-width="1"/>
+<text x="70" y="135.0" font-size="13" fill="#666666" text-anchor="end">1.00</text>
+<text x="220.0" y="500" font-size="17" fill="#191919" text-anchor="middle">bare</text>
+<path d="M147.0,470.0 V226.7 Q147.0,222.7 151.0,222.7 H215.0 Q219.0,222.7 219.0,226.7 V470.0 Z" fill="#257de0"><title>qwen3-4b-2507-q4-structured bare</title></path>
+<line x1="183.0" x2="183.0" y1="346.4" y2="130.0" stroke="#191919" stroke-width="2"/>
+<line x1="177.0" x2="189.0" y1="346.4" y2="346.4" stroke="#191919" stroke-width="2"/>
+<line x1="177.0" x2="189.0" y1="130.0" y2="130.0" stroke="#191919" stroke-width="2"/>
+<text x="183.0" y="122.0" font-size="15" font-weight="600" fill="#191919" text-anchor="middle">0.73</text>
+<path d="M221.0,470.0 V288.5 Q221.0,284.5 225.0,284.5 H289.0 Q293.0,284.5 293.0,288.5 V470.0 Z" fill="#f47230"><title>gemma-3-4b-q4-structured bare</title></path>
+<line x1="257.0" x2="257.0" y1="408.2" y2="186.7" stroke="#191919" stroke-width="2"/>
+<line x1="251.0" x2="263.0" y1="408.2" y2="408.2" stroke="#191919" stroke-width="2"/>
+<line x1="251.0" x2="263.0" y1="186.7" y2="186.7" stroke="#191919" stroke-width="2"/>
+<text x="257.0" y="178.7" font-size="15" font-weight="600" fill="#191919" text-anchor="middle">0.55</text>
+<text x="500.0" y="500" font-size="17" fill="#191919" text-anchor="middle">rag</text>
+<path d="M427.0,470.0 V261.5 Q427.0,257.5 431.0,257.5 H495.0 Q499.0,257.5 499.0,261.5 V470.0 Z" fill="#257de0"><title>qwen3-4b-2507-q4-structured rag</title></path>
+<line x1="463.0" x2="463.0" y1="372.9" y2="150.0" stroke="#191919" stroke-width="2"/>
+<line x1="457.0" x2="469.0" y1="372.9" y2="372.9" stroke="#191919" stroke-width="2"/>
+<line x1="457.0" x2="469.0" y1="150.0" y2="150.0" stroke="#191919" stroke-width="2"/>
+<text x="463.0" y="142.0" font-size="15" font-weight="600" fill="#191919" text-anchor="middle">0.62</text>
+<path d="M501.0,470.0 V304.0 Q501.0,300.0 505.0,300.0 H569.0 Q573.0,300.0 573.0,304.0 V470.0 Z" fill="#f47230"><title>gemma-3-4b-q4-structured rag</title></path>
+<line x1="537.0" x2="537.0" y1="408.2" y2="215.0" stroke="#191919" stroke-width="2"/>
+<line x1="531.0" x2="543.0" y1="408.2" y2="408.2" stroke="#191919" stroke-width="2"/>
+<line x1="531.0" x2="543.0" y1="215.0" y2="215.0" stroke="#191919" stroke-width="2"/>
+<text x="537.0" y="207.0" font-size="15" font-weight="600" fill="#191919" text-anchor="middle">0.50</text>
+<text x="780.0" y="500" font-size="17" fill="#191919" text-anchor="middle">harness</text>
+<path d="M707.0,470.0 V231.1 Q707.0,227.1 711.0,227.1 H775.0 Q779.0,227.1 779.0,231.1 V470.0 Z" fill="#257de0"><title>qwen3-4b-2507-q4-structured harness</title></path>
+<line x1="743.0" x2="743.0" y1="356.7" y2="130.0" stroke="#191919" stroke-width="2"/>
+<line x1="737.0" x2="749.0" y1="356.7" y2="356.7" stroke="#191919" stroke-width="2"/>
+<line x1="737.0" x2="749.0" y1="130.0" y2="130.0" stroke="#191919" stroke-width="2"/>
+<text x="743.0" y="122.0" font-size="15" font-weight="600" fill="#191919" text-anchor="middle">0.71</text>
+<path d="M781.0,470.0 V164.9 Q781.0,160.9 785.0,160.9 H849.0 Q853.0,160.9 853.0,164.9 V470.0 Z" fill="#f47230"><title>gemma-3-4b-q4-structured harness</title></path>
+<line x1="817.0" x2="817.0" y1="275.7" y2="130.0" stroke="#191919" stroke-width="2"/>
+<line x1="811.0" x2="823.0" y1="275.7" y2="275.7" stroke="#191919" stroke-width="2"/>
+<line x1="811.0" x2="823.0" y1="130.0" y2="130.0" stroke="#191919" stroke-width="2"/>
+<text x="817.0" y="122.0" font-size="15" font-weight="600" fill="#191919" text-anchor="middle">0.91</text>
+</svg>

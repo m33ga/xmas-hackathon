@@ -26,7 +26,7 @@ from pydantic_ai.usage import RunUsage, UsageLimits
 from coliziune.contracts import ChangeSet, Finding, Grounding, ModelEntry
 from coliziune.harness.errors import ReviewFailed, ToolServerUnavailable
 from coliziune.harness.grounding import guard, merge
-from coliziune.harness.output import Action, ModelReview
+from coliziune.harness.output import RETRIES, Action, ModelReview
 from coliziune.harness.prompts import (
     HARNESS_RULES,
     INSTRUCTIONS,
@@ -130,6 +130,7 @@ async def _native(
         instructions=INSTRUCTIONS + HARNESS_RULES,
         output_type=_output(entry),
         toolsets=[BudgetedToolset(wrapped=session.toolset, session=session)],
+        retries=RETRIES,
     )
     limits = UsageLimits(request_limit=2 * session.budget + 4)
     try:
@@ -149,7 +150,7 @@ async def _structured(
         + "\n"
         + tools_block({name: session.descriptions[name] for name in session.explore_tools}, session.schemas)
     )
-    agent = Agent(model, instructions=instructions)
+    agent = Agent(model, instructions=instructions, retries=RETRIES)
     history: list[ModelMessage] | None = None
     message = prompt
     for step in range(2 * session.budget + 2):
@@ -182,6 +183,8 @@ async def _repair(
 ) -> ModelReview:
     """The one chance to fix citations: same conversation, no more tools."""
     message = repair_message(rejected, session.retrieved)
-    agent = Agent(model, instructions=INSTRUCTIONS + HARNESS_RULES, output_type=_output(entry))
+    agent = Agent(
+        model, instructions=INSTRUCTIONS + HARNESS_RULES, output_type=_output(entry), retries=RETRIES
+    )
     run = await agent.run(message, message_history=history, usage=usage)
     return run.output

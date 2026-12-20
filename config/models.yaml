@@ -17,11 +17,24 @@ models:
     endpoint: http://127.0.0.1:1234/v1
     model: qwen/qwen3-4b-2507
     tool_calling: structured
-    context: 32768
+    context: 16384
     temperature: 0.1
     notes: >-
       The same model through prompted JSON actions instead of OpenAI tool calls. Harness reviews take
-      under a minute on a GTX 1660 Ti, so it is the default here
+      about a minute on a GTX 1660 Ti, so it is the default here. Loaded with
+      `lms load qwen/qwen3-4b-2507 --gpu max --context-length 16384 --parallel 1`: with 32768 the cache
+      does not fit in 6 GB next to bge-m3 and spills to system memory, about three times slower; 16384 is
+      also the context of the other benchmark models
+  - id: gemma-3-4b-q4-structured
+    endpoint: http://localhost:1234/v1
+    model: google/gemma-3-4b
+    tool_calling: structured
+    context: 16384
+    temperature: 0.1
+    notes: >-
+      Gemma 3 4B Instruct (Google), Q4_K_M GGUF 3.3 GB from the LM Studio catalog (`lms get google/gemma-3-4b`),
+      LM Studio 0.4.31 llama.cpp CUDA, loaded with
+      `lms load google/gemma-3-4b --gpu max --context-length 16384 --parallel 1`. Prompted JSON actions
   # Scripted local models for tests and demos without a GPU: run `coliziune models fake`.
   - id: fake-native
     endpoint: http://127.0.0.1:1235/v1

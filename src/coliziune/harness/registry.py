@@ -1,10 +1,14 @@
 """Builds Pydantic AI models from the model registry (contract 8)."""
 
+import json
 import os
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import httpx
 from dotenv import load_dotenv
+from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.profiles import ModelProfile
 from pydantic_ai.providers.openai import OpenAIProvider
@@ -49,6 +53,72 @@ def served_models(entry: ModelEntry, timeout: float = 5.0) -> list[str]:
         ) from error
 
 
+class LocalChatModel(OpenAIChatModel):
+    """An OpenAI-compatible chat model for small local models, whatever the model.
+
+    - It sends at most one system message, first. Pydantic AI may send the instructions and the output
+      format as several system messages, some of them later in the conversation. Chat templates that
+      require alternating user and assistant turns after one optional system message (Gemma's, for
+      example) make LM Studio refuse such a request with HTTP 400 (`single_system_message`).
+    - A JSON answer followed only by stray closing brackets (`...]}}}}`, which small models write
+      repeatedly, even after being told) is cut after the complete JSON value (`trim_json_tail`). Nothing
+      else of the answer is changed, so a wrong or invented field still fails validation or grounding.
+    """
+
+    async def _map_messages(self, messages: Sequence[Any], *args: Any, **kwargs: Any) -> list[Any]:
+        return single_system_message(await super()._map_messages(messages, *args, **kwargs))
+
+    def _process_response(self, response: Any, *args: Any, **kwargs: Any) -> ModelResponse:
+        result = super()._process_response(response, *args, **kwargs)
+        for part in result.parts:
+            if isinstance(part, TextPart):
+                part.content = trim_json_tail(part.content)
+        return result
+
+
+def trim_json_tail(text: str) -> str:
+    """The text without trailing closing brackets after one complete JSON object, else unchanged."""
+    start = len(text) - len(text.lstrip())
+    if not text[start:].startswith("{"):
+        return text
+    try:
+        _, end = json.JSONDecoder().raw_decode(text, start)
+    except ValueError:
+        return text
+    tail = text[end:]
+    if tail.strip() and not tail.strip().strip("}]").strip():
+        return text[:end]
+    return text
+
+
+def single_system_message(messages: list[Any]) -> list[Any]:
+    """Join the system messages at the start into one; a later system message goes in front of the user
+    message after it, where it applies, and becomes a user message when none follows."""
+    if not all(m.get("role") != "system" or isinstance(m.get("content"), str) for m in messages):
+        return messages
+    count = 0
+    while count < len(messages) and messages[count].get("role") == "system":
+        count += 1
+    out: list[Any] = []
+    if count:
+        out.append({"role": "system", "content": "\n\n".join(m["content"] for m in messages[:count])})
+    pending: list[str] = []
+    for message in messages[count:]:
+        if message.get("role") == "system":
+            pending.append(message["content"])
+            continue
+        if pending and message.get("role") == "user" and isinstance(message.get("content"), str):
+            message = {**message, "content": "\n\n".join([*pending, message["content"]])}
+            pending = []
+        elif pending:
+            out.append({"role": "user", "content": "\n\n".join(pending)})
+            pending = []
+        out.append(message)
+    if pending:
+        out.append({"role": "user", "content": "\n\n".join(pending)})
+    return out
+
+
 def build_model(entry: ModelEntry) -> OpenAIChatModel:
     """An OpenAI-compatible chat model for one registry entry. No code path depends on the model's name."""
     provider = OpenAIProvider(base_url=entry.endpoint, api_key=_LOCAL_API_KEY)
@@ -58,4 +128,4 @@ def build_model(entry: ModelEntry) -> OpenAIChatModel:
     # Prompted JSON goes without `response_format`: LM Studio refuses OpenAI's `json_object` with HTTP 400,
     # and the answer is validated against the schema anyway.
     profile = ModelProfile(supports_json_object_output=False)
-    return OpenAIChatModel(entry.model, provider=provider, settings=settings, profile=profile)
+    return LocalChatModel(entry.model, provider=provider, settings=settings, profile=profile)

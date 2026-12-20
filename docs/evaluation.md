@@ -46,6 +46,26 @@ Rules:
 - **Date.** Every case names its `base_date`, so it stays valid when the law changes.
 - **Size.** Target: 150 test cases, at least 20 per task type.
 
+### First version, as built
+
+`bench/golden/main.jsonl` (70 cases: 54 `test`, 16 `dev`) comes from `coliziune bench build-golden`, a seeded script over a committed corpus snapshot, `bench/corpus/cp.sql` (the Criminal Code republished in 2009 plus the amending laws consolidated so far, written by `coliziune bench export-corpus`). Every case changes one provision as of 2026-12-19:
+
+| Tag | Change | Expected |
+|---|---|---|
+| `repeal_cited` | Repeal a provision others cite (reference table) | `broken_reference` on it; citing provisions in `affected` |
+| `dangling_citation` | Reword a citation to point to a provision the corpus does not have | `broken_reference` on the changed provision |
+| `penalty_category` | Move the maximum prison term across an art. 16 threshold | `category_change` and `limitation_change` on it |
+| `penalty_same_category` | Change the maximum within its art. 16 category | Nothing (clean) |
+| `repeal_uncited` | Repeal an article nothing cites, by reference or by number | Nothing (clean) |
+
+Half the text changes are `substitute` operations (the model sees the old and new words), half `replace` (it sees only the new text). The penalty reader of the builder is its own, independent of the rule-based checks. The set is smaller than the target because a harness review takes about a minute on the demo GPU; `affected_provisions`, `real_bills` and `question` cases are not built yet. No person has checked a sample yet.
+
+`bench/golden/smoke.jsonl` holds five smoke cases on the corpus fixture `tests/fixtures/corpus/cp-sample.sql`, built by `uv run python -m coliziune.bench.smoke` (see `bench/golden/README.md`); they prove the pipeline end to end, they are not an evaluation.
+
+Scoring decisions (`coliziune.bench.scoring`, one module for both sets): findings are matched on kind and target, for all three rule-labelled kinds (broken reference, category change, limitation change) on every case whose task is one of them, plus the kinds of its expected findings. The generators label those kinds completely, so a broken reference reported on a penalty case is a false alarm and naming the same kind on every case does not score; unlabelled kinds (undefined terms, conflicts) neither reward nor punish; a target matches the expected provision, a unit inside it or the unit around it; F1 is micro-averaged over cases. The false alarm rate is the share of clean cases with a finding of their kinds. Per case, a correct empty answer scores 1 for precision and recall and a false alarm 0 for precision. `affected_provisions` and `question` cases are scored on provision ids. Each case runs once per model and mode for now, not three times (`--repeats 3` does it).
+
+The tool server serves the change set of every case (`tools serve --benchmark`), as it serves a stored bill in production, so in harness mode the review also holds the findings of `run_checks` (broken references, offence category, art. 16, limitation period, art. 60, undefined terms, removed safeguards). Those checks are the same for every model; the report rescores harness reviews on rule check findings and on model findings separately, so the part no model choice can change is visible. Since the broken references check (#49) the rules also cover `repeal_cited` and `dangling_citation` cases, so the model-only rows are the fair comparison between models.
+
 ## Metrics
 
 All computed by script from stored results; no model grades another model.
@@ -56,12 +76,13 @@ All computed by script from stored results; no model grades another model.
 | Precision | Correct provision ids / provision ids reported |
 | F1 | Harmonic mean of the two; the headline number per model and mode |
 | Finding accuracy | For check-type tasks: right kind on the right target |
-| Invalid citation rate | Citations that do not exist in the corpus, or exist but were not retrieved in this run, / all citations. Measured before the grounding guard, so the guard does not hide the model's behaviour |
+| Invalid citation rate | Citations that do not exist in the corpus, or exist but were not retrieved in this run, / all citations. Measured before the grounding guard, so the guard does not hide the model's behaviour. As built: in bare and rag modes a citation counts as invalid when it is malformed or not a version in the corpus; in harness mode every citation the guard rejected counts as invalid too, even when it exists, the stricter reading. The rate left in the delivered review is reported separately |
+| False alarm rate | Clean cases (no expected finding) with a scored finding / clean cases |
 | Dropped findings | Findings removed by the grounding guard, per review |
 | Latency | Seconds per review, median and 90th percentile |
 | Tokens | Tokens in and out per review |
 | Peak memory | GPU and system memory during the run |
-| Energy | Watt-hours per review, from the GPU power reading |
+| Energy | Watt-hours per review, from the GPU power reading (`nvidia-smi`, sampled every 250 ms during the review) |
 | Tokenizer efficiency | Tokens per word on a fixed sample of Romanian legal text, per tokenizer, compared with an English legal text of similar length |
 
 Results are reported with 95% confidence intervals from bootstrapping over cases.
@@ -88,10 +109,23 @@ The comparison is with what a reviewer has today: reading the bill and searching
 
 ## Reproducibility
 
-- `coliziune bench run --models a,b,c --modes bare,rag,harness --split test` runs the matrix. Runs are resumable.
+- `coliziune bench run --models a,b,c --modes bare,rag,harness --split test` runs the matrix. Runs are resumable: each review is appended to `results.jsonl` as it ends, failures included (a review the model could not finish is scored as a failure, not dropped); an outage of the model or tool server stops the run, and the same command resumes it. The split is fixed by the SHA-256 of the case id modulo 5 (0 is `dev`) and written to `{set}.split.tsv`; the smoke set is development-only and runs with `--split all`. By default it starts an in-memory tool server over `bench/corpus/cp.sql` (its `search_semantic` ranks by letter trigrams). For the tool server of production, with bge-m3 embeddings, load the snapshot into a scratch database and point the run at it:
+
+  ```
+  docker exec -i xmas-hackathon-db-1 createdb -U coliziune coliziune_bench
+  DATABASE_URL=postgresql://coliziune:coliziune@127.0.0.1:5432/coliziune_bench uv run coliziune db migrate
+  docker exec -i xmas-hackathon-db-1 psql -U coliziune -d coliziune_bench < bench/corpus/cp.sql
+  # with DATABASE_URL as above and EMBEDDINGS_URL / EMBEDDINGS_MODEL naming the bge-m3 server
+  uv run coliziune corpus index --act cp
+  # in its own terminal; --benchmark serves the case change sets (never the expected answers) for run_checks
+  uv run coliziune tools serve --benchmark bench/golden/main.jsonl --http 8791
+  uv run coliziune bench run --models a,b --tools-url http://127.0.0.1:8791/mcp --run-id NAME
+  ```
 - Each run stores `bench/runs/{run_id}/`: results, the model registry, the golden set hash, the corpus snapshot date, the git commit and the hardware description.
 - `coliziune bench report {run_id}` produces the tables and charts in `docs/benchmark.md` from stored results only.
 - Model files are named with their exact source and quantisation, so others can download the same weights.
+- `coliziune bench run --quick --models a,b --tools-url URL` is the demo preset: the test split cut to four cases with expected findings and two clean cases, picked by the SHA-256 order of their ids (`--subset 4,2`, fixed before any run), bare, rag and harness, into `bench/runs/quick/`; it then writes `docs/benchmark.md` and its charts and prints the headline table. Load one model at a time and run it once per model (the run adds models). Every run records its wall time in `meta.json`.
+- Two machines can share a matrix: `--shard-count 2 --shard-index 0` on one and `--shard-index 1` on the other give disjoint case shards; `coliziune bench report RUN_A RUN_B` joins them and refuses runs of another golden set, split, corpus or tool budget, or repeated trials. On a Postgres corpus, `coliziune bench snapshot` prints a fingerprint of the corpus and index, and `bench run --verify-corpus` stores it in `meta.json` and refuses a run during which it changed. Load one chat model at a time and keep the embedding model, context and index fixed for every model compared.
 
 ## Report
 
@@ -104,36 +138,3 @@ The comparison is with what a reviewer has today: reading the bill and searching
 5. Tokenizer efficiency (C6).
 6. Failures: examples where the harness did worse, with an explanation.
 7. Limits: what the golden set does not cover.
-
-### Running the matrix now
-
-Start a dedicated MCP server with the exact golden set mounted as an in-memory change-set overlay. This does not write to the corpus or the live proposal register, and expected answers never enter the tools. Keep the regular MCP server on port 8765.
-
-```sh
-uv run coliziune tools serve --benchmark bench/golden/smoke.jsonl --http 8767
-```
-
-Then, from another terminal with the local model loaded:
-
-```sh
-TOOLS_URL=http://127.0.0.1:8767/mcp uv run coliziune bench run \
-  --models qwen3-4b-2507-q4-structured --modes bare,rag,harness \
-  --golden bench/golden/smoke.jsonl --split smoke --repeats 3 \
-  --corpus-snapshot <local-snapshot-id> --run-id qwen-smoke
-uv run coliziune bench report qwen-smoke
-```
-
-For an engineering check without model weights, add `--fake` to the dedicated MCP server, use `uv run coliziune models fake`, and select `fake-native,fake-structured` instead of the real model. This runs 90 trials but is not a real-model benchmark. Use the fixture's SHA-256 for the corpus snapshot identifier. For the held-out benchmark, replace the golden path with the validated full dataset and select `--split test`. Split membership is fixed by SHA-256 of case id modulo 5 (0 is dev, other values test). Smoke cases are excluded from dev/test.
-
-Resume by running the same command from the same checkout with the same settings and run id. The runner stores one atomic record per trial, preserving invalid-output failures; infrastructure outages leave remaining trials pending. The manifest pins the golden bytes, registry, case order, mode order, repetitions, corpus snapshot identifier, Git revision and runner platform. Use a clean checkout and frozen corpus; the snapshot identifier is supplied by the operator, not independently verified. Use separate run ids on each hardware worker; assign distinct model ids to workers to avoid repeated model loads. Do not run two writers against the same run directory. The report provides case-bootstrap F1 intervals, latency and token usage; independent invalid-citation auditing, memory, power, tokenizer and cost measurements still require implementation or instrumentation.
-
-### Parallel local workers without extra model memory
-
-Start with one chat model resident per machine. Keep the same embedding model, fixed context and corpus index for the RAG/harness comparison. Do not run the live review queue while benchmarking on a memory-constrained machine. Loading multiple chat models simultaneously is unnecessary and risks changing latency and memory measurements. After measuring a candidate, unload it and load the next; resume or start a separate run with the appropriate registry entry. A quick smoke run is only a feasibility gate; all test cases and repetitions remain mandatory.
-
-1. On both machines, sync to the same clean Git commit, use their own registry file via `MODEL_REGISTRY`, and start Postgres plus the embedding endpoint. Verify `uv run coliziune models check --model <registry-id>` reports the selected local chat endpoint. Registry hardware descriptions must match the actual machine.
-2. Run `uv run coliziune bench snapshot` on both after copying the same corpus/index. Compare the complete fingerprint, not only the counts. It covers exactly the legal acts, provisions, versions, references and indexed text/embedding vectors, without reading proposals, accounts or credentials. Keep the corpus frozen for the entire benchmark; fingerprint it again after the run. The embedding endpoint and weights should also match the index creation settings.
-3. Start dedicated MCP tools with the same golden file on both. Assign distinct models to machines or split one model across them: specify `--shard-count 2 --shard-index 0` on the first and `--shard-count 2 --shard-index 1` on the second, with distinct `--run-id` and the exact matching `--corpus-snapshot` fingerprint plus `--verify-corpus` for real Postgres workers. The shards are disjoint and together cover the full selected split. Keep repetitions at 3 for final evaluation. Different models should each use the full split unless their own case shards are also distributed.
-4. Copy only the completed run directories to the evaluation machine (not to public GitHub). Run `uv run coliziune bench compare bench/runs/mac-worker bench/runs/pc-worker`. It rejects mismatched manifests and duplicate trials, reports incomplete groups, and keeps each worker's latency separate from cross-device F1. It does not claim equal hardware performance or independently verify the fingerprint provided by workers.
-
-For a quick first calibration, use `--split smoke --repeats 1` for five cases across all three modes; this is only a feasibility gate (15 trials per model), not a substitute for the required held-out matrix. On a memory-constrained GPU use the same pinned quantized file and common context limit on both workers. If it does not fit, unload the other chat models; if a common lower context is required, declare a new benchmark configuration and rerun all compared models rather than changing one mid-run.

@@ -4,7 +4,7 @@ import logging
 import os
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, cast, get_args
+from typing import TYPE_CHECKING, Annotated, Any, cast, get_args
 
 import typer
 
@@ -726,86 +726,217 @@ def corpus_import_snapshot(
     typer.echo(json.dumps(run.stats, ensure_ascii=False, indent=2))
 
 
-bench_app = typer.Typer(help="Local benchmark matrix and reproducible report.", no_args_is_help=True)
+bench_app = typer.Typer(
+    help="Benchmark: golden set, runs and report (docs/evaluation.md).", no_args_is_help=True
+)
 app.add_typer(bench_app, name="bench")
+
+
+@bench_app.command("export-corpus")
+def bench_export_corpus(
+    out: Annotated[Path, typer.Option(help="SQL file to write")] = Path("bench/corpus/cp.sql"),
+) -> None:
+    """Write the corpus tables of DATABASE_URL as SQL inserts, for `tools serve --fake --corpus`."""
+    from coliziune.bench.corpus import export_corpus
+
+    with connect() as conn:
+        counts = export_corpus(
+            conn,
+            out,
+            header=[
+                "Corpus snapshot for the benchmark, written by `coliziune bench export-corpus`.",
+                "Serve it with `coliziune tools serve --fake --corpus " + out.as_posix() + " --http 8765`.",
+            ],
+        )
+    typer.echo(f"wrote {out}: " + ", ".join(f"{n} {table}" for table, n in counts.items()))
+
+
+@bench_app.command("build-golden")
+def bench_build_golden(
+    corpus: Annotated[Path, typer.Option(help="Corpus SQL file", exists=True)] = Path("bench/corpus/cp.sql"),
+    out: Annotated[Path, typer.Option(help="Golden set to write")] = Path("bench/golden/main.jsonl"),
+) -> None:
+    """Build the golden set by script from a corpus snapshot, and write its dev/test split next to it."""
+    from coliziune.bench.build import build_main
+    from coliziune.bench.corpus import CorpusTables
+    from coliziune.bench.golden import split_of, write_golden, write_split
+
+    tables = CorpusTables(corpus)
+    try:
+        cases = build_main(tables)
+    finally:
+        tables.close()
+    write_golden(out, cases)
+    write_split(out.with_suffix(".split.tsv"), cases)
+    test = sum(split_of(case.id) == "test" for case in cases)
+    typer.echo(f"wrote {out}: {len(cases)} cases, {test} test, {len(cases) - test} dev")
+
+
+QUICK_SUBSET = "4,2"
+"""`bench run --quick`: four test cases with expected findings and two clean cases (golden.subset)."""
+
+
+def _write_report(run_dirs: list[Path], out: Path, order: list[str]) -> None:
+    from coliziune.bench.report import headline, load, render
+
+    try:
+        report = load(run_dirs, order)
+    except ValueError as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(1) from None
+    charts = out.parent / out.stem
+    out.write_text(render(report, charts, charts.name), encoding="utf-8", newline="\n")
+    typer.echo(headline(report))
+    typer.echo(f"wrote {out} and {charts}/")
 
 
 @bench_app.command("run")
 def bench_run(
-    models: Annotated[str, typer.Option(help="Comma-separated registry model ids")],
-    corpus_snapshot: Annotated[str, typer.Option(help="Exact corpus snapshot identifier or fixture hash")],
-    golden: Annotated[Path, typer.Option(exists=True)] = Path("bench/golden/smoke.jsonl"),
-    modes: str = "bare,rag,harness",
-    split: str = "smoke",
-    repeats: Annotated[int, typer.Option(min=1)] = 3,
-    run_id: str = "local-smoke",
-    shard_index: Annotated[int, typer.Option(min=0)] = 0,
-    shard_count: Annotated[int, typer.Option(min=1)] = 1,
+    models: Annotated[str, typer.Option(help="Model ids from the registry, comma-separated")],
+    modes: Annotated[str, typer.Option(help="Modes, comma-separated")] = "bare,rag,harness",
+    golden: Annotated[Path, typer.Option(help="Golden set", exists=True)] = Path("bench/golden/main.jsonl"),
+    split: Annotated[str, typer.Option(help="dev, test or all")] = "test",
+    corpus: Annotated[
+        Path,
+        typer.Option(
+            help="Corpus SQL file the cases are labelled on; a tool server is started over it "
+            "unless --tools-url is given",
+            exists=True,
+        ),
+    ] = Path("bench/corpus/cp.sql"),
+    tools_url: Annotated[
+        str | None,
+        typer.Option(
+            help="Use this running MCP tool server instead of starting one in memory: it must serve "
+            "--corpus (e.g. loaded into Postgres) and the case change sets (tools serve --benchmark GOLDEN)"
+        ),
+    ] = None,
+    run_id: Annotated[str | None, typer.Option(help="Run folder name; an existing run is resumed")] = None,
+    repeats: Annotated[int, typer.Option(min=1, help="Runs per case, model and mode")] = 1,
+    tool_budget: Annotated[int, typer.Option(min=0, help="Model tool calls in harness mode")] = 8,
+    note: Annotated[
+        str | None, typer.Option(help="Free text stored in meta.json, e.g. LM Studio version")
+    ] = None,
+    subset: Annotated[
+        str | None,
+        typer.Option(
+            help="FINDINGS,CLEAN: only the first FINDINGS cases with expected findings and the first CLEAN "
+            "clean cases of the split, in SHA-256 order of their ids (for a run on a time budget)"
+        ),
+    ] = None,
+    shard_index: Annotated[int, typer.Option(min=0, help="This machine's shard, 0-based")] = 0,
+    shard_count: Annotated[int, typer.Option(min=1, help="Machines sharing the cases")] = 1,
     verify_corpus: Annotated[
-        bool, typer.Option(help="Check local Postgres fingerprint before and after")
+        bool,
+        typer.Option(
+            "--verify-corpus",
+            help="Fingerprint the corpus in DATABASE_URL (bench snapshot) before and after the run; "
+            "store it and refuse a run where it changed",
+        ),
+    ] = False,
+    quick: Annotated[
+        bool,
+        typer.Option(
+            "--quick",
+            help=f"The demo preset: --split test --subset {QUICK_SUBSET} --run-id quick, then write "
+            "docs/benchmark.md and its charts and print the headline table",
+        ),
     ] = False,
 ) -> None:
-    """Run or resume a model/mode/case matrix, recording every trial."""
-    import re
+    """Run models x modes x cases, resumable; results go to bench/runs/{run_id}/."""
+    import asyncio
+    from datetime import datetime
 
-    from coliziune.bench.runner import Split, execute_matrix
-    from coliziune.harness import load_models
+    from pydantic_ai.mcp import MCPToolset
+
+    from coliziune.bench.runner import RUNS_DIR, CorpusToolServer, RunPlan, resolve_models, run
     from coliziune.harness.errors import ServiceUnavailable
+    from coliziune.harness.registry import load_models
 
-    selected = [item.strip() for item in modes.split(",")]
-    if any(mode not in MODES for mode in selected) or split not in ("smoke", "dev", "test"):
-        raise typer.BadParameter("unknown mode or split")
-    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", run_id):
-        raise typer.BadParameter("run id must be a safe directory name")
+    if quick:
+        split, subset, run_id = "test", subset or QUICK_SUBSET, run_id or "quick"
+    mode_list = [m.strip() for m in modes.split(",") if m.strip()]
+    unknown = [m for m in mode_list if m not in MODES]
+    if unknown or split not in ("dev", "test", "all"):
+        typer.echo(f"error: unknown mode {unknown} or split {split!r}", err=True)
+        raise typer.Exit(1)
+    registry = load_models()
+    try:
+        entries = resolve_models(registry, [m.strip() for m in models.split(",") if m.strip()])
+    except ValueError as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(1) from None
+    run_dir = RUNS_DIR / (run_id or datetime.now().strftime("%Y%m%d-%H%M%S"))
+    plan = RunPlan(
+        run_dir=run_dir,
+        golden=golden,
+        models=entries,
+        modes=cast(list[Mode], mode_list),
+        split=cast(Any, split),
+        repeats=repeats,
+        tool_budget=tool_budget,
+        corpus=corpus,
+        tools=tools_url or "in-memory server over the corpus file (coliziune tools serve --fake)",
+        hardware=registry.hardware,
+        shard_index=shard_index,
+        shard_count=shard_count,
+        subset=cast(tuple[int, int], tuple(int(n) for n in subset.split(","))) if subset else None,
+        extra_meta={"notes": note} if note else {},
+    )
 
-    def check_snapshot() -> None:
+    def fingerprint() -> str:
         from coliziune.bench.snapshot import fingerprint_corpus
 
         with connect() as conn:
-            actual, _ = fingerprint_corpus(conn)
-        if actual != corpus_snapshot:
-            raise ValueError(f"local corpus fingerprint differs: {actual}")
+            return fingerprint_corpus(conn)[0]
+
+    if verify_corpus:
+        plan.extra_meta["corpus_fingerprint"] = fingerprint()
+    typer.echo(f"run {run_dir}", err=True)
+
+    def go(url: str) -> None:
+        summary = asyncio.run(run(plan, lambda: MCPToolset(url), progress=lambda s: typer.echo(s, err=True)))
+        typer.echo(f"done {summary.done}, skipped {summary.skipped} (already run), failed {summary.failed}")
+        if verify_corpus and fingerprint() != plan.extra_meta["corpus_fingerprint"]:
+            typer.echo("error: the corpus changed during the run; its results are not comparable", err=True)
+            raise typer.Exit(1)
+        if quick:
+            _write_report([run_dir], Path("docs/benchmark.md"), [])
 
     try:
-        if verify_corpus:
-            check_snapshot()
-        counts = execute_matrix(
-            Path("bench/runs") / run_id,
-            golden,
-            load_models(),
-            [m.strip() for m in models.split(",")],
-            cast(list[Mode], selected),
-            cast(Split, split),
-            repeats,
-            corpus_snapshot,
-            progress=typer.echo,
-            shard_index=shard_index,
-            shard_count=shard_count,
-        )
-        if verify_corpus:
-            check_snapshot()
-    except (ValueError, KeyError, ServiceUnavailable) as error:
-        typer.echo(f"error: {error}", err=True)
+        if tools_url:
+            go(tools_url)
+        else:
+            with CorpusToolServer(corpus, golden) as server:
+                go(server.url)
+    except ServiceUnavailable as error:
+        typer.echo(f"error: {error}\nThe run stopped; run the same command again to resume.", err=True)
         raise typer.Exit(1) from None
-    typer.echo(str(counts))
 
 
 @bench_app.command("report")
-def bench_report(run_id: str, out: Path = Path("docs/benchmark.md")) -> None:
-    """Regenerate the Markdown report from completed stored trials."""
-    import re
+def bench_report(
+    run_ids: Annotated[list[str], typer.Argument(help="Run ids under bench/runs to report on")],
+    out: Annotated[Path, typer.Option(help="Report to write")] = Path("docs/benchmark.md"),
+    models: Annotated[
+        str | None,
+        typer.Option(help="Model ids to report, comma-separated, in order; the first is the switch baseline"),
+    ] = None,
+) -> None:
+    """Regenerate docs/benchmark.md and its charts from stored runs only."""
+    from coliziune.bench.runner import RUNS_DIR
 
-    from coliziune.bench.report import report
-
-    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", run_id):
-        raise typer.BadParameter("run id must be a safe directory name")
-    out.write_text(report(Path("bench/runs") / run_id), encoding="utf-8")
-    typer.echo(f"wrote {out}")
+    run_dirs = [RUNS_DIR / run_id for run_id in run_ids]
+    missing = [str(d) for d in run_dirs if not (d / "meta.json").is_file()]
+    if missing:
+        typer.echo(f"error: no run at {', '.join(missing)}", err=True)
+        raise typer.Exit(1)
+    _write_report(run_dirs, out, [m.strip() for m in (models or "").split(",") if m.strip()])
 
 
 @bench_app.command("snapshot")
 def bench_snapshot() -> None:
-    """Fingerprint the actual corpus/index on this machine; no proposal or user data is read."""
+    """Fingerprint the corpus and index in DATABASE_URL; no proposal or user data is read."""
     import json
 
     from coliziune.bench.snapshot import fingerprint_corpus
@@ -813,23 +944,6 @@ def bench_snapshot() -> None:
     with connect() as conn:
         fingerprint, counts = fingerprint_corpus(conn)
     typer.echo(json.dumps({"fingerprint": fingerprint, "counts": counts}, indent=2))
-
-
-@bench_app.command("compare")
-def bench_compare(
-    runs: Annotated[list[Path], typer.Argument(help="Independent worker run directories")],
-    out: Path = Path("docs/benchmark-comparison.md"),
-) -> None:
-    """Compare matching worker runs and refuse duplicates or mismatched corpora."""
-    from coliziune.bench.compare import compare
-
-    try:
-        rendered = compare(runs)
-    except (ValueError, OSError, KeyError) as error:
-        typer.echo(f"error: {error}", err=True)
-        raise typer.Exit(1) from None
-    out.write_text(rendered, encoding="utf-8")
-    typer.echo(f"wrote {out}")
 
 
 # ---- ops: checks, bootstrap, the whole stack, demo data ---------------------------------------------------

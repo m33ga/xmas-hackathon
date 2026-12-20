@@ -28,7 +28,15 @@ from coliziune.contracts.change_set import (
     validate_change_set_id,
 )
 from coliziune.contracts.finding import Finding, FindingKind, FindingSource, Severity
-from coliziune.contracts.golden import Expected, ExpectedFinding, GoldenCase, RunResultLine, Scores, Task
+from coliziune.contracts.golden import (
+    Expected,
+    ExpectedFinding,
+    GoldenCase,
+    GpuMeasurement,
+    RunResultLine,
+    Scores,
+    Task,
+)
 from coliziune.contracts.ids import (
     ProvisionId,
     ProvisionIdStr,
@@ -88,6 +96,7 @@ __all__ = [
     "FindingKind",
     "FindingSource",
     "GoldenCase",
+    "GpuMeasurement",
     "Grounding",
     "HistoryEntry",
     "InsertProvision",

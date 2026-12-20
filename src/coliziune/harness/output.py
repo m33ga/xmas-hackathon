@@ -11,6 +11,11 @@ from pydantic import BaseModel, Field, model_validator
 
 from coliziune.contracts.finding import FindingKind, Severity
 
+RETRIES = 2
+"""Validation retries for every review agent, in every mode: a small model that writes malformed JSON (a
+stray closing brace after a complete answer is the common case) gets the error back and one more try
+before the review fails. The same number for bare, rag and harness, so no mode is favoured."""
+
 
 class ModelFinding(BaseModel):
     kind: FindingKind

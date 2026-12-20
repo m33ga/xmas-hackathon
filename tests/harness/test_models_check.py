@@ -68,3 +68,37 @@ def test_the_shipped_registry_loads_with_its_default():
     registry = load_models(Path(__file__).parents[2] / "config" / "models.yaml")
     assert registry.default_entry.endpoint.startswith("http")
     assert {"fake-native", "fake-structured"} <= {entry.id for entry in registry.models}
+
+
+def test_system_messages_are_sent_as_one_first():
+    from coliziune.harness.registry import single_system_message
+
+    messages = [
+        {"role": "system", "content": "a"},
+        {"role": "system", "content": "b"},
+        {"role": "user", "content": "c"},
+        {"role": "assistant", "content": "d"},
+        {"role": "system", "content": "e"},
+        {"role": "user", "content": "f"},
+        {"role": "assistant", "content": "g"},
+        {"role": "system", "content": "h"},
+    ]
+    assert single_system_message(messages) == [
+        {"role": "system", "content": "a\n\nb"},
+        {"role": "user", "content": "c"},
+        {"role": "assistant", "content": "d"},
+        {"role": "user", "content": "e\n\nf"},
+        {"role": "assistant", "content": "g"},
+        {"role": "user", "content": "h"},
+    ]
+    plain = [{"role": "system", "content": "a"}, {"role": "user", "content": "c"}]
+    assert single_system_message(plain) == plain
+
+
+def test_stray_closing_brackets_after_a_json_answer_are_cut():
+    from coliziune.harness.registry import trim_json_tail
+
+    assert trim_json_tail('{"a": {"b": [1]}}}}') == '{"a": {"b": [1]}}'
+    assert trim_json_tail(' {"a": 1}]} \n') == ' {"a": 1}'
+    for unchanged in ('{"a": 1}', '{"a": 1} trailing words', '{"a": ', "plain text }", '{"a": 1}\n'):
+        assert trim_json_tail(unchanged) == unchanged
