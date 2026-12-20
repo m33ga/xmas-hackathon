@@ -352,7 +352,7 @@ Result:
   "mode": "harness",
   "findings": [ "... contract 6 ..." ],
   "affected": ["md/cf/art-101/alin-1", "md/cf/art-102/alin-14"],
-  "risk_score": 51,
+  "risk_score": 60,
   "grounding": {"retrieved": 37, "cited": 9, "rejected": 1, "dropped": 0},
   "usage": {"tokens_in": 18450, "tokens_out": 1210, "tool_calls": 11, "seconds": 74.2},
   "hardware": "see model registry",
@@ -360,7 +360,7 @@ Result:
 }
 ```
 
-`affected` lists provision ids the review considers affected, used for recall and precision. `risk_score` is `min(100, 6 + 30·high + 15·medium + 8·low)` over findings (51 in the example above: one high and one medium finding). A review with no findings scores 6.
+`affected` lists provision ids the review considers affected, used for recall and precision. `risk_score` (0 to 99) is derived from the findings and recomputed whenever a result is loaded. Findings with the same `kind` and `target` count once, at their highest severity. Each counted finding adds its weight (high 0.5, medium 0.2, low 0.07, halved when it cites nothing) to the risk that is left: `round(100 · (1 - ∏(1 - w)))`, capped at 99. One high finding scores 50, two 75, three 88; a review with no findings scores 0. The UI shows 50 and above as high risk, 20 to 49 as medium.
 
 ## 8. Model registry
 

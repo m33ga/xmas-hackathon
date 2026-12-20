@@ -123,8 +123,8 @@ export function wordDiff(before, after) {
 export const riskBand = (score) =>
   score == null
     ? "none"
-    : score >= 60
+    : score >= 50
       ? "high"
-      : score >= 30
+      : score >= 20
         ? "medium"
         : "low";

@@ -8,34 +8,52 @@ from tests.contracts.examples import FINDING, REVIEW_RESULT, RUN_RESULT_LINE
 
 
 def findings(high: int = 0, medium: int = 0, low: int = 0) -> list[Finding]:
-    counts = {"high": high, "medium": medium, "low": low}
-    return [Finding.model_validate({**FINDING, "severity": s}) for s, n in counts.items() for _ in range(n)]
+    """Independent findings: each on its own provision."""
+    severities = ["high"] * high + ["medium"] * medium + ["low"] * low
+    return [
+        Finding.model_validate({**FINDING, "severity": s, "target": f"md/cp/art-{i + 1}"})
+        for i, s in enumerate(severities)
+    ]
 
 
 @pytest.mark.parametrize(
     ("high", "medium", "low", "expected"),
     [
-        (0, 0, 0, 6),
-        (1, 0, 0, 36),
-        (0, 1, 0, 21),
-        (0, 0, 1, 14),
-        (1, 1, 1, 59),
-        (2, 1, 0, 81),
-        (3, 0, 0, 96),
-        (3, 0, 1, 100),
-        (4, 0, 0, 100),
-        (0, 0, 20, 100),
+        (0, 0, 0, 0),
+        (1, 0, 0, 50),
+        (0, 1, 0, 20),
+        (0, 0, 1, 7),
+        (1, 1, 1, 63),
+        (2, 0, 0, 75),
+        (3, 0, 0, 88),
+        (4, 0, 0, 94),
+        (20, 0, 0, 99),
+        (0, 0, 20, 77),
     ],
 )
-def test_risk_score(high: int, medium: int, low: int, expected: int) -> None:
+def test_risk_score_grows_with_independent_findings_and_stays_below_100(
+    high: int, medium: int, low: int, expected: int
+) -> None:
     assert risk_score(findings(high, medium, low)) == expected
 
 
-def test_result_risk_score_must_match_findings() -> None:
-    with pytest.raises(ValidationError, match="risk_score"):
-        ReviewResult.model_validate({**REVIEW_RESULT, "risk_score": 42})
+def test_the_same_problem_counts_once_at_its_highest_severity() -> None:
+    same = [
+        Finding.model_validate({**FINDING, "severity": "medium"}),
+        Finding.model_validate({**FINDING, "severity": "high", "source": "model"}),
+    ]
+    assert risk_score(same) == 50
+
+
+def test_a_finding_without_sources_weighs_half() -> None:
+    assert risk_score([Finding.model_validate({**FINDING, "severity": "high", "citations": []})]) == 25
+
+
+def test_result_risk_score_is_derived_from_findings() -> None:
+    stale = ReviewResult.model_validate({**REVIEW_RESULT, "risk_score": 42})
+    assert stale.risk_score == risk_score(stale.findings)
     empty = ReviewResult.model_validate({**REVIEW_RESULT, "findings": [], "risk_score": 6})
-    assert empty.risk_score == 6
+    assert empty.risk_score == 0
 
 
 @pytest.mark.parametrize(

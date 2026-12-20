@@ -1,5 +1,6 @@
 """Review request and result (contract 7)."""
 
+import math
 from collections.abc import Iterable
 from typing import Literal, Self
 from uuid import UUID
@@ -13,14 +14,32 @@ from coliziune.contracts.ids import ProvisionIdStr
 
 Mode = Literal["bare", "rag", "harness"]
 
-RISK_BASE = 6
-RISK_WEIGHTS: dict[str, int] = {"high": 30, "medium": 15, "low": 8}
+RISK_WEIGHTS: dict[str, float] = {"high": 0.5, "medium": 0.2, "low": 0.07}
+UNSOURCED_FACTOR = 0.5
 RISK_MAX = 100
+_SEVERITY_ORDER = {"low": 0, "medium": 1, "high": 2}
 
 
 def risk_score(findings: Iterable[Finding]) -> int:
-    """`min(100, 6 + 30*high + 15*medium + 8*low)` over the findings' severities."""
-    return min(RISK_MAX, RISK_BASE + sum(RISK_WEIGHTS[finding.severity] for finding in findings))
+    """How likely the change set needs attention, 0 to 99.
+
+    Findings about the same problem (same `kind` and `target`) count once, at their highest severity
+    and with all their citations. Each counted finding adds its weight (high 0.5, medium 0.2, low 0.07,
+    halved when it cites nothing) to the risk that is left: `100 * (1 - prod(1 - w))`. So the score
+    grows with every independent problem but never reaches 100, and a clean change set scores 0.
+    """
+    worst: dict[tuple[str, str], tuple[str, bool]] = {}
+    for finding in findings:
+        key = (finding.kind, finding.target)
+        severity, sourced = worst.get(key, (finding.severity, False))
+        if _SEVERITY_ORDER[finding.severity] > _SEVERITY_ORDER[severity]:
+            severity = finding.severity
+        worst[key] = (severity, sourced or bool(finding.citations))
+    left = 1.0
+    for severity, sourced in worst.values():
+        weight = RISK_WEIGHTS[severity] * (1 if sourced else UNSOURCED_FACTOR)
+        left *= 1 - weight
+    return min(RISK_MAX - 1, math.floor(100 * (1 - left) + 0.5))
 
 
 class ReviewRequest(ContractModel):
@@ -61,7 +80,7 @@ class ReviewFindings(ContractModel):
 
 
 class ReviewResult(ContractModel):
-    """A finished review. `risk_score` must equal `risk_score(findings)`."""
+    """A finished review. `risk_score` is always `risk_score(findings)`, recomputed on load."""
 
     schema_version: Literal[1] = 1
     review_id: UUID
@@ -78,8 +97,7 @@ class ReviewResult(ContractModel):
     finished_at: AwareDatetime
 
     @model_validator(mode="after")
-    def _score_matches_findings(self) -> Self:
-        expected = risk_score(self.findings)
-        if self.risk_score != expected:
-            raise ValueError(f"risk_score {self.risk_score} does not match findings (expected {expected})")
+    def _score_from_findings(self) -> Self:
+        # Derived, not trusted: stored reviews scored with an older formula are re-scored on load.
+        self.risk_score = risk_score(self.findings)
         return self

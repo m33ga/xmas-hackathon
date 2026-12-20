@@ -17,7 +17,7 @@
     }
   ],
   "affected": [],
-  "risk_score": 14,
+  "risk_score": 4,
   "grounding": {
     "retrieved": 0,
     "cited": 0,
