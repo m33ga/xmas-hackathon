@@ -133,5 +133,17 @@ def test_changed_only_indexes_versions_without_a_chunk(conn) -> None:
     conn.execute("delete from chunk where provision_id = 'md/cp/art-8'")
     embedder = FakeEmbedder()
     stats = index_corpus(conn, embedder, act="cp", changed_only=True)
-    assert stats.chunks == 1 and len(embedder.texts) == 1
+    assert stats.chunks == 1 and stats.reused == 1 and embedder.texts == []  # its vector was cached
     assert index_corpus(conn, FakeEmbedder(), act="cp", changed_only=True).chunks == 0
+
+
+@pytest.mark.integration
+def test_a_rebuild_does_not_make_the_index_embed_unchanged_text_again(conn) -> None:
+    first = FakeEmbedder()
+    assert index_corpus(conn, first, act="cp").embedded == 3
+    replace_act(conn, ACT, PROVISIONS, [], date(2009, 4, 14))  # a rebuild drops every chunk
+    assert conn.execute("select count(*) from chunk").fetchone()[0] == 0
+    again = FakeEmbedder()
+    stats = index_corpus(conn, again, act="cp", changed_only=True)
+    assert (stats.chunks, stats.reused, stats.embedded, again.texts) == (3, 3, 0, [])
+    assert conn.execute("select count(*) from chunk").fetchone()[0] == 3
