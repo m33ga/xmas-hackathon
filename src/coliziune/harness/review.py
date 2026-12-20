@@ -16,7 +16,7 @@ from coliziune.contracts.review import Mode
 from coliziune.harness import loop
 from coliziune.harness.errors import ModelUnavailable, NotReviewable, ReviewFailed, ServiceUnavailable
 from coliziune.harness.grounding import Grounded, ground, guard
-from coliziune.harness.output import ModelReview
+from coliziune.harness.output import RETRIES, ModelReview
 from coliziune.harness.procedure import harness_review
 from coliziune.harness.prompts import INSTRUCTIONS, RAG_RULES, change_set_prompt, repair_message
 from coliziune.harness.registry import build_model
@@ -89,7 +89,9 @@ async def review(
                 grounded, usage = await _rag(change_set, entry, model, context)
                 findings, affected, grounding = grounded.findings, grounded.affected, grounded.grounding
             else:
-                agent = Agent(model, instructions=INSTRUCTIONS, output_type=output_spec(entry))
+                agent = Agent(
+                    model, instructions=INSTRUCTIONS, output_type=output_spec(entry), retries=RETRIES
+                )
                 run = await agent.run(change_set_prompt(change_set))
                 grounded = ground(run.output)  # the baseline: nothing enforced, invented citations counted
                 findings, affected, grounding = grounded.findings, grounded.affected, grounded.grounding
@@ -135,7 +137,9 @@ async def _rag(
 ) -> tuple[Grounded, RunUsage]:
     """One answer from the pasted context, grounded in it, with one repair turn like harness mode."""
     usage = RunUsage()
-    agent = Agent(model, instructions=INSTRUCTIONS + RAG_RULES, output_type=output_spec(entry))
+    agent = Agent(
+        model, instructions=INSTRUCTIONS + RAG_RULES, output_type=output_spec(entry), retries=RETRIES
+    )
     run = await agent.run(change_set_prompt(change_set, context), usage=usage)
     allowed = {hit.version for hit in context}
 

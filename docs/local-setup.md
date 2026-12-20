@@ -32,6 +32,7 @@ The model must support tool calling and fit in GPU memory (VRAM on a PC, about 7
 | GPU memory | Model (LM Studio catalog) | Download | Notes |
 |---|---|---|---|
 | 6 GB | `qwen/qwen3-4b-2507` @ Q4_K_M | 2.5 GB | Instruct 2507, no thinking. Our reference model on a GTX 1660 Ti |
+| 6 GB | `google/gemma-3-4b` @ Q4_K_M | 3.3 GB | Gemma 3 4B Instruct, no thinking; the second benchmark model (`gemma-3-4b-q4-structured`), loaded with `--context-length 16384` |
 | 8-12 GB | `qwen/qwen3-8b` @ Q4_K_M | about 5 GB | Thinks by default (not tested here). If thinking makes reviews too slow, turn it off in LM Studio's model settings where offered, never in our prompts (fairness, docs/evaluation.md) |
 | 16 GB+ (or a Mac with 16 GB+) | `qwen/qwen3.5-9b` or larger | `lms get --select` shows sizes | On a Mac, try the MLX build (`lms get ... --mlx`) |
 
