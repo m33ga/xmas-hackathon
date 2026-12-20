@@ -710,11 +710,37 @@ function VersionHistory({ versions, id, date }) {
 
 const severities = { high: "Ridicat", medium: "Mediu", low: "Scăzut" };
 const findingSource = { check: "Regulă fixă", model: "Model" };
-const uniqueReferences = (values) => [
-  ...new Set(
-    values.filter((value) => typeof value === "string" && value.trim()),
-  ),
-];
+// One reference per provision version: a bare id is left out when the same list cites a dated version
+// of it (`art-134-25` and `art-134-25@2026-12-19` are the same article, shown once, with its date).
+const uniqueReferences = (values) => {
+  const references = [
+    ...new Set(
+      values.filter((value) => typeof value === "string" && value.trim()),
+    ),
+  ];
+  const dated = new Set(
+    references
+      .filter((value) => value.includes("@"))
+      .map((value) => value.split("@")[0]),
+  );
+  return references.filter((value) => value.includes("@") || !dated.has(value));
+};
+
+// A bill's stage in Parliament as a step: passed (adopted, promulgated, published), still under way,
+// or stopped (withdrawn, rejected). A bill merged into another is left neutral.
+const parliamentStep = (stage) =>
+  ["Adoptat", "Promulgată", "Publicat"].includes(stage)
+    ? "done"
+    : ["Retras", "Respins"].includes(stage)
+      ? "fail"
+      : [
+            "În examinare",
+            "Prima lectură",
+            "Lectura a doua",
+            "Lectura a treia",
+          ].includes(stage)
+        ? "cur"
+        : "";
 
 function Evidence({ value, date }) {
   const [id, version] = value.split("@");
@@ -1472,7 +1498,7 @@ function Steps({ bill, record, set, rev, review, risk }) {
     ],
     [reviewState[0], "Analiza automată", reviewState[1]],
     [
-      "",
+      bill ? parliamentStep(record.status) : "",
       bill ? "Stadiul în Parlament" : "Examinarea umană",
       bill
         ? statusLabel(record.status) || "Stadiu nepublicat"
