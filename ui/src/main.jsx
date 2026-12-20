@@ -2887,7 +2887,6 @@ function App() {
         {screen()}
       </main>
       <footer className="site-foot">
-        <div className="foot-border" aria-hidden="true" />
         <div className="wrap foot">
           <span className="foot-mark" aria-hidden="true" />
           <p>
@@ -2897,6 +2896,7 @@ function App() {
           </p>
           <a href="https://github.com/m33ga/xmas-hackathon">Cod sursă</a>
         </div>
+        <div className="foot-border" aria-hidden="true" />
       </footer>
     </>
   );
