@@ -48,13 +48,9 @@ const statusLabel = (value) => status[value] || value || "";
 const plural = (count, one, many) => count + " " + (count === 1 ? one : many);
 let api;
 
+// The wheat ear: OpenLex's mark (src/identity, drawn by generate.py), painted by CSS.
 function Mark() {
-  return (
-    <svg viewBox="0 0 30 30" aria-hidden="true" className="mark">
-      <circle cx="11" cy="15" r="9" fill="#f26b4b" />
-      <circle cx="19" cy="15" r="9" fill="#2a9ec2" className="mark-blend" />
-    </svg>
-  );
+  return <span className="mark" aria-hidden="true" />;
 }
 
 function Load({ path, children, optional = false, fallback }) {
@@ -1493,7 +1489,7 @@ function Steps({ bill, record, set, rev, review, risk }) {
             ) : state === "fail" ? (
               <X size={18} />
             ) : (
-              i + 1
+              <span>{i + 1}</span>
             )}
           </div>
           <b>{title}</b>
@@ -2890,12 +2886,17 @@ function App() {
         )}
         {screen()}
       </main>
-      <footer className="wrap foot">
-        <p>
-          OpenLex verifică proiectele de lege față de textul în vigoare.
-          Datele provin din registrele publice ale Parlamentului și din
-          Monitorul Oficial.
-        </p>
+      <footer className="site-foot">
+        <div className="wrap foot">
+          <span className="foot-mark" aria-hidden="true" />
+          <p>
+            OpenLex verifică proiectele de lege față de textul în vigoare.
+            Datele provin din registrele publice ale Parlamentului și din
+            Monitorul Oficial. Nu este un site oficial.
+          </p>
+          <a href="https://github.com/m33ga/xmas-hackathon">Cod sursă</a>
+        </div>
+        <div className="foot-border" aria-hidden="true" />
       </footer>
     </>
   );

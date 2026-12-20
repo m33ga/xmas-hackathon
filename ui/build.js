@@ -25,6 +25,7 @@ await build({
   assetNames: "assets/[name]-[hash]",
   loader: {
     ".woff2": process.argv.includes("--standalone") ? "dataurl" : "file",
+    ".svg": process.argv.includes("--standalone") ? "dataurl" : "file",
   },
   jsx: "automatic",
   outfile: "dist/app.js",
