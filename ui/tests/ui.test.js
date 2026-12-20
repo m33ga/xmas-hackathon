@@ -147,7 +147,7 @@ async function mount(t, origin = "", fixture = snapshot, exportFiles = null) {
   const output = await build({
     entryPoints: ["src/main.jsx"],
     bundle: true,
-    loader: { ".woff2": "dataurl" },
+    loader: { ".woff2": "dataurl", ".svg": "empty" },
     jsx: "automatic",
     write: false,
     outfile: "app.js",
