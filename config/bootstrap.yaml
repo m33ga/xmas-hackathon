@@ -26,3 +26,9 @@ steps:
   - name: index
     run: corpus index --changed-only
     needs: [corpus]
+  - name: bills
+    # The first sync fetches the details of every bill on the portal (about 500, over an hour); the daily
+    # step then only checks what changed. Safe to stop: each bill is stored on its own.
+    run: bills sync
+    needs: [corpus]
+    timeout_minutes: 600
