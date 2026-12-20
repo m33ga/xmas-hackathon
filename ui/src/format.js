@@ -19,6 +19,9 @@ const superscript = (value) =>
 
 export function actName(code) {
   if (acts[code]) return acts[code];
+  // the State Register's consolidated text, used as a layer of the corpus (`registru-2019-985`)
+  if (/^registru-\d{4}-\d+$/.test(code || ""))
+    return "Registrul de stat al actelor juridice";
   const match = /^([a-z]+)-(\d{4})-(\d+)$/.exec(code || "");
   if (match)
     return (

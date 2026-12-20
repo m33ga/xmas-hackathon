@@ -23,6 +23,7 @@ import {
 import { client, encode, list, provisionPath } from "./api.js";
 import { demoResponse } from "./demo.js";
 import {
+  actName,
   formatDate,
   formatDateTime,
   provisionLabel,
@@ -567,7 +568,7 @@ function Law({ id, arg }) {
                     : "Data versiunii nespecificată"}
                   {v.valid_to ? " până la " + formatDate(v.valid_to) : ""}
                 </span>
-                {v.amended_by && <span>Modificat prin {v.amended_by}</span>}
+                {v.amended_by && <span>{amendedBy(v.amended_by)}</span>}
                 <span
                   className="mute small"
                   title="Identificatorul dispoziției"
@@ -695,7 +696,10 @@ function VersionHistory({ versions, id, date }) {
           <div className="k">
             {version.amended_by ? (
               <span>
-                Modificat prin <b>{version.amended_by}</b>
+                {version.amended_by.startsWith("registru-")
+                  ? "Text consolidat din "
+                  : "Modificat prin "}
+                <b>{actName(version.amended_by)}</b>
               </span>
             ) : (
               <span>Textul inițial din corpus</span>
@@ -712,6 +716,11 @@ const severities = { high: "Ridicat", medium: "Mediu", low: "Scăzut" };
 const findingSource = { check: "Regulă fixă", model: "Model" };
 // One reference per provision version: a bare id is left out when the same list cites a dated version
 // of it (`art-134-25` and `art-134-25@2026-12-19` are the same article, shown once, with its date).
+// Who wrote a version: `lege-2013-326` reads "Modificat prin Legea nr. 326/2013".
+const amendedBy = (act) =>
+  (act.startsWith("registru-") ? "Text consolidat din " : "Modificat prin ") +
+  actName(act);
+
 const uniqueReferences = (values) => {
   const references = [
     ...new Set(

@@ -7,6 +7,10 @@ test("provision ids read as Romanian citations", () => {
   assert.equal(actName("cp"), "Codul penal");
   assert.equal(actName("lege-2017-93"), "Legea nr. 93/2017");
   assert.equal(
+    actName("registru-2019-985"),
+    "Registrul de stat al actelor juridice",
+  );
+  assert.equal(
     provisionLabel("md/cp/art-106-1/alin-2"),
     "Codul penal, art. 106¹ alin. (2)",
   );
