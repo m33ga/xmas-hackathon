@@ -374,6 +374,7 @@ models:
     tool_calling: native            # native (OpenAI tools) | structured (prompted JSON actions)
     context: 32768
     temperature: 0.1
+    timeout: 3600                   # optional: seconds to wait for one answer (default 600); more on a machine without a GPU
     notes: Q4_K_M, LM Studio
 default: qwen3-8b-q4                # optional: the model for reviews that name none; the first if unset
 hardware: "fill in: CPU, GPU, VRAM, RAM"

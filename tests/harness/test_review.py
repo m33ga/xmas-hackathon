@@ -147,3 +147,9 @@ def test_an_answer_that_never_fits_the_schema_fails_the_review_plainly(tmp_path,
 def test_every_model_gets_the_same_output_token_cap():
     model = build_model(entry("http://127.0.0.1:1/v1", "native"))
     assert model.settings == {"temperature": 0.1, "max_tokens": MAX_OUTPUT_TOKENS}
+
+
+def test_a_slow_machine_can_wait_longer_for_an_answer():
+    slow = entry("http://127.0.0.1:1/v1", "native").model_copy(update={"timeout": 3600.0})
+    model = build_model(slow)
+    assert model.settings == {"temperature": 0.1, "max_tokens": MAX_OUTPUT_TOKENS, "timeout": 3600.0}

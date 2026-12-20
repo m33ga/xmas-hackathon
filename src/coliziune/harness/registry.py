@@ -53,6 +53,8 @@ def build_model(entry: ModelEntry) -> OpenAIChatModel:
     """An OpenAI-compatible chat model for one registry entry. No code path depends on the model's name."""
     provider = OpenAIProvider(base_url=entry.endpoint, api_key=_LOCAL_API_KEY)
     settings = ModelSettings(temperature=entry.temperature, max_tokens=MAX_OUTPUT_TOKENS)
+    if entry.timeout is not None:  # a slow machine waits longer for one answer
+        settings["timeout"] = entry.timeout
     # Prompted JSON goes without `response_format`: LM Studio refuses OpenAI's `json_object` with HTTP 400,
     # and the answer is validated against the schema anyway.
     profile = ModelProfile(supports_json_object_output=False)

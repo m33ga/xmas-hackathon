@@ -20,6 +20,12 @@ class ModelEntry(ContractModel):
     tool_calling: ToolCalling
     context: int = Field(gt=0)
     temperature: float = Field(ge=0)
+    timeout: float | None = Field(
+        default=None,
+        gt=0,
+        description="Seconds to wait for one answer; unset: the client's default (600). "
+        "A machine without a GPU needs more for long harness prompts",
+    )
     notes: str | None = None
 
 
