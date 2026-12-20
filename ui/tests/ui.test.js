@@ -208,7 +208,7 @@ test("demo navigation works from a Pages subdirectory", async (t) => {
   await wait(/Text propus/);
   doc.querySelector("#detail-tab-0").click();
   await wait(/Obiectul propunerii/);
-  doc.querySelector("button[aria-expanded]").click();
+  doc.querySelector("button[aria-expanded]:not(.dd-btn)").click();
   await wait(/va avea următorul/);
 });
 test("member can publish an edit and revise it", async (t) => {
@@ -386,6 +386,41 @@ test("populated register supports sorting and actual status; missing statuses do
     doc.querySelector(".register-entry h2").textContent,
     /Zeta test/,
   );
+});
+test("dropdowns open a styled list that chooses by click and by keyboard", async (t) => {
+  const fixture = structuredClone(snapshot);
+  fixture.routes["/bills?page=1"] = {
+    page: 1,
+    page_size: 2,
+    total: 2,
+    items: [
+      { id: "test-z", title: "Zeta test" },
+      { id: "test-a", title: "Alpha test" },
+    ],
+  };
+  const { w, doc, wait } = await mount(t, "", fixture);
+  await wait(/Zeta test/);
+  const button = doc.querySelector(".sort-label .dd-btn");
+  assert.equal(button.getAttribute("aria-expanded"), "false");
+  button.click();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  const options = [...doc.querySelectorAll('.dd-list [role="option"]')];
+  assert.deepEqual(
+    options.map((o) => o.textContent),
+    ["Ordinea registrului", "Titlu A-Z", "Risc descrescător"],
+  );
+  assert.equal(options[0].getAttribute("aria-selected"), "true");
+  options[1].click();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(doc.querySelector(".dd-list"), null);
+  assert.match(doc.querySelector(".register-entry h2").textContent, /Alpha test/);
+  assert.equal(doc.querySelector(".sort-label select").value, "title");
+  button.dispatchEvent(new w.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.ok(doc.querySelector(".dd-list"));
+  button.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(doc.querySelector(".dd-list"), null);
 });
 test("review listing preserves historical evidence and prefers the active review", async (t) => {
   const fixture = structuredClone(snapshot);

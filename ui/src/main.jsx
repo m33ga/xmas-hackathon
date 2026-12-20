@@ -21,6 +21,7 @@ import {
   KeyRound,
 } from "lucide-react";
 import { client, encode, list, provisionPath } from "./api.js";
+import { Dropdown } from "./dropdown.jsx";
 import { demoResponse } from "./demo.js";
 import {
   actName,
@@ -296,19 +297,19 @@ function Register({ view, id, initialTerm }) {
                   </label>
                   <label className="sort-label">
                     <span className="sr-only">Sortează</span>
-                    <select
+                    <Dropdown
                       value={sort}
                       onChange={(e) => setSort(e.target.value)}
                     >
                       <option value="source">Ordinea registrului</option>
                       <option value="title">Titlu A-Z</option>
                       <option value="risk">Risc descrescător</option>
-                    </select>
+                    </Dropdown>
                   </label>
                   {workflows.length > 0 && (
                     <label className="sort-label">
                       <span className="sr-only">Stadiu</span>
-                      <select
+                      <Dropdown
                         aria-label="Stadiu"
                         value={workflow}
                         onChange={(e) => setWorkflow(e.target.value)}
@@ -319,7 +320,7 @@ function Register({ view, id, initialTerm }) {
                             {statusLabel(value)}
                           </option>
                         ))}
-                      </select>
+                      </Dropdown>
                     </label>
                   )}
                 </div>
@@ -487,12 +488,12 @@ function SearchPage({ id, arg }) {
         </label>
         <label>
           <span className="fl">Mod</span>
-          <select className="inp" name="mode" defaultValue={mode}>
+          <Dropdown className="inp" name="mode" defaultValue={mode}>
             <option value="text">Text</option>
             <option value="semantic" disabled={!API_ORIGIN}>
               Semantic
             </option>
-          </select>
+          </Dropdown>
         </label>
         <button className="btn pri primary">
           <Search size={18} aria-hidden="true" />
@@ -1274,15 +1275,14 @@ function Changes({ set }) {
             {operations.length > 1 && (
               <label>
                 <span className="sr-only">Sari la modificare</span>
-                <select
+                <Dropdown
                   className="inp small-inp"
-                  defaultValue=""
+                  value=""
                   onChange={(event) => {
                     const target = document.getElementById(
                       "change-" + event.target.value,
                     );
                     if (target) target.focus();
-                    event.target.value = "";
                   }}
                 >
                   <option value="">Sari la modificare</option>
@@ -1291,7 +1291,7 @@ function Changes({ set }) {
                       {i + 1}. {provisionLabel(op.target)}
                     </option>
                   ))}
-                </select>
+                </Dropdown>
               </label>
             )}
           </span>
@@ -1665,7 +1665,7 @@ function DetailContent({
             {latest.revision > 1 && (
               <label>
                 <span className="sr-only">Selectează revizia</span>
-                <select
+                <Dropdown
                   className="inp small-inp"
                   aria-label="Selectează revizia"
                   value={rev}
@@ -1679,7 +1679,7 @@ function DetailContent({
                       {i + 1 === latest.revision ? " (ultima)" : ""}
                     </option>
                   ))}
-                </select>
+                </Dropdown>
               </label>
             )}
             {rev === latest.revision && latest.ops?.length > 0 && (
@@ -2418,7 +2418,7 @@ function Editor({ id, arg, view, source, token }) {
                         <div className="row">
                           <label>
                             <span className="fl">Acțiune</span>
-                            <select
+                            <Dropdown
                               className="inp"
                               value={edit.action}
                               onChange={(e) =>
@@ -2428,7 +2428,7 @@ function Editor({ id, arg, view, source, token }) {
                               <option value="edit">Modificare</option>
                               <option value="insert">Adăugare</option>
                               <option value="repeal">Abrogare</option>
-                            </select>
+                            </Dropdown>
                           </label>
                           <label className="grow">
                             <span className="fl">
@@ -2457,7 +2457,7 @@ function Editor({ id, arg, view, source, token }) {
                           <div className="row">
                             <label>
                               <span className="fl">Poziție</span>
-                              <select
+                              <Dropdown
                                 className="inp"
                                 aria-label="Poziție"
                                 value={side}
@@ -2472,7 +2472,7 @@ function Editor({ id, arg, view, source, token }) {
                               >
                                 <option value="after">După</option>
                                 <option value="before">Înainte de</option>
-                              </select>
+                              </Dropdown>
                             </label>
                             <label className="grow">
                               <span className="fl">
@@ -2694,12 +2694,12 @@ function CommandSearch() {
             </label>
             <label>
               <span className="fl">Unde cauți</span>
-              <select className="inp" name="scope">
+              <Dropdown className="inp" name="scope">
                 <option value="search">Textul legilor</option>
                 <option value="bills">
                   Proiecte parlamentare · prima pagină
                 </option>
-              </select>
+              </Dropdown>
             </label>
             <button className="btn pri primary">Caută</button>
           </form>
