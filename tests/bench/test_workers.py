@@ -1,15 +1,19 @@
-import json
+import asyncio
 from pathlib import Path
 
 import pytest
+from pydantic_ai.mcp import MCPToolset
 
-from coliziune.bench.compare import compare
-from coliziune.bench.runner import execute_matrix, trial_records
+from coliziune.bench.golden import load_golden
+from coliziune.bench.report import load
+from coliziune.bench.runner import RunPlan, read_results, run, shard
 from coliziune.bench.snapshot import fingerprint_rows
-from coliziune.contracts import ReviewResult, load_registry
+from coliziune.contracts import ModelEntry
+from coliziune.harness.fake_model import start_in_thread
+from coliziune.tools.server import fake_server
 
-ROOT = Path(__file__).resolve().parents[2]
-GOLDEN = ROOT / "bench/golden/smoke.jsonl"
+SMOKE = Path("bench/golden/smoke.jsonl")
+FIXTURE_CORPUS = Path("tests/fixtures/corpus/cp-sample.sql")
 
 
 def test_fingerprint_sensitive_to_content_and_table_name():
@@ -21,48 +25,47 @@ def test_fingerprint_sensitive_to_content_and_table_name():
     assert first != fingerprint_rows([("other", [("article", "text", None)]), ("chunks", [])])[0]
 
 
-def test_shards_and_comparison(tmp_path):
-    registry = load_registry(ROOT / "config/models.yaml")
-    fixture = ReviewResult.model_validate_json(
-        (ROOT / "tests/fixtures/reviews/bare.json").read_text(encoding="utf-8")
+def test_shards_are_disjoint_and_cover_the_cases():
+    cases = load_golden(SMOKE)
+    parts = [shard(cases, index, 2) for index in range(2)]
+    assert sorted(c.id for part in parts for c in part) == sorted(c.id for c in cases)
+    assert not {c.id for c in parts[0]} & {c.id for c in parts[1]}
+    with pytest.raises(ValueError):
+        shard(cases, 2, 2)
+
+
+def test_two_shards_are_reported_as_one_run(tmp_path):
+    server, url = start_in_thread()
+    entry = ModelEntry(
+        id="fake-structured",
+        endpoint=url,
+        model="coliziune-fake",
+        tool_calling="structured",
+        context=32768,
+        temperature=0.1,
     )
-
-    def result(change_set, entry, mode, **kwargs):
-        return fixture.model_copy(update={"change_set_id": change_set.id, "model": entry.id, "mode": mode})
-
-    workers = [tmp_path / "mac", tmp_path / "pc"]
-    for index, directory in enumerate(workers):
-        execute_matrix(
-            directory,
-            GOLDEN,
-            registry,
-            ["fake-structured"],
-            ["bare"],
-            "smoke",
-            2,
-            "sha256:fixture",
-            reviewer=result,
-            check_tools=False,
-            shard_index=index,
-            shard_count=2,
-        )
-        manifest_path = directory / "manifest.json"
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        # Test inputs simulate matching clean worker snapshots.
-        manifest["git_dirty"] = False
-        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-    assert len(trial_records(workers[0])) == 6
-    assert len(trial_records(workers[1])) == 4
-    combined = compare(workers)
-    assert "10/10" in combined
-    assert "Worker latency (not pooled across hardware)" in combined
-    assert "incomplete" in compare(workers[:1])
-    path = workers[1] / "manifest.json"
-    manifest = json.loads(path.read_text(encoding="utf-8"))
-    manifest["corpus_snapshot"] = "different"
-    path.write_text(json.dumps(manifest), encoding="utf-8")
-    with pytest.raises(ValueError, match="manifests differ"):
-        compare(workers)
+    try:
+        for index in range(2):
+            plan = RunPlan(
+                run_dir=tmp_path / f"worker-{index}",
+                golden=SMOKE,
+                models=[entry],
+                modes=["bare"],
+                split="all",
+                corpus=FIXTURE_CORPUS,
+                shard_index=index,
+                shard_count=2,
+            )
+            toolset = lambda: MCPToolset(fake_server(FIXTURE_CORPUS, benchmark=SMOKE))  # noqa: E731
+            asyncio.run(run(plan, toolset, progress=lambda _: None))
+    finally:
+        server.shutdown()
+    lines = [line for i in range(2) for line in read_results(tmp_path / f"worker-{i}")]
+    assert sorted(line.case_id for line in lines) == sorted(c.id for c in load_golden(SMOKE))
+    report = load([tmp_path / "worker-0", tmp_path / "worker-1"])
+    assert len(report.cells[("fake-structured", "bare")].lines) == len(load_golden(SMOKE))
+    with pytest.raises(ValueError, match="repeats"):
+        load([tmp_path / "worker-0", tmp_path / "worker-0"])
 
 
 @pytest.mark.integration

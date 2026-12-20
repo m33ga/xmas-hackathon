@@ -15,7 +15,8 @@ __pycache__/
 
 # Data and runs
 data/
-bench/runs/
+bench/runs/*
+!bench/runs/quick/
 
 # AI Factory local state
 .ai-factory/skill-migrations/

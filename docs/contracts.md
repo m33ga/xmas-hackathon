@@ -425,9 +425,12 @@ Golden cases: `bench/golden/*.jsonl`, one case per line.
     "findings": [{"kind": "category_change", "target": "md/cp/art-326/alin-1"}]
   },
   "derived_from": "reference graph + art. 16 rule",
-  "checked_by": "name or null"
+  "checked_by": "name or null",
+  "tags": ["penalty_category"]
 }
 ```
+
+`tags` says how the case was built (for example `repeal_cited`, `penalty_same_category`), for breakdowns in the report. A case with no expected findings is a clean case: any finding of a scored kind there is a false alarm. The `dev`/`test` split is not stored in the case; it is fixed by the SHA-256 of the case id (`coliziune.bench.golden.split_of`) and written next to each set as `{name}.split.tsv`.
 
 | `task` | Scored on |
 |---|---|
@@ -436,11 +439,36 @@ Golden cases: `bench/golden/*.jsonl`, one case per line.
 | `category_change`, `limitation_change` | Finding kind and target |
 | `question` | `expected.answer_ids`: provisions the answer must cite |
 
-Run results: `bench/runs/{run_id}/results.jsonl`, one line per case, model and mode:
+Run results: `bench/runs/{run_id}/results.jsonl`, one line per case, model, mode and repeat, next to `meta.json` (golden set and corpus hashes, the registry entries of the models, modes, split, repeats, tool budget, git commit, hardware):
 
 ```json
-{"case_id": "...", "model": "...", "mode": "harness", "result": { "... contract 7 ..." }, "scores": {"recall": 0.8, "precision": 0.67, "invalid_citations": 0}}
+{
+  "case_id": "...", "model": "...", "mode": "harness", "repeat": 1,
+  "result": { "... contract 7, or null when the review failed ..." },
+  "error": "null, or why the review failed",
+  "scores": {
+    "recall": 0.5, "precision": 1.0, "invalid_citations": 0,
+    "true_positives": 1, "false_positives": 0, "false_negatives": 1, "false_alarm": null,
+    "affected_recall": null, "affected_precision": null,
+    "citations": 3, "delivered_citations": 3, "delivered_invalid": 0
+  },
+  "gpu": {"energy_wh": 0.71, "mean_power_w": 52.3, "peak_memory_mib": 5810, "samples": 196}
+}
 ```
+
+| Score | Meaning |
+|---|---|
+| `true_positives`, `false_positives`, `false_negatives` | Findings of the rule-labelled kinds (`broken_reference`, `category_change`, `limitation_change`, on every case whose task is one of them) and the kinds of `expected.findings`, matched on kind and target; a target matches the expected provision, a unit inside it or the unit around it |
+| `recall`, `precision` | Of this case, on findings, or on provision ids for `affected_provisions` and `question`. A correct empty answer scores 1 for both, a false alarm 0 for precision; a failed review has recall 0 |
+| `false_alarm` | Clean cases only: the review reported a finding of the case's kinds |
+| `citations` | Citations the model wrote, before the grounding guard (`grounding.cited`) |
+| `invalid_citations` | Of those: malformed, not a version in the corpus, or rejected by the guard in harness mode |
+| `delivered_citations`, `delivered_invalid` | Citations in the review as delivered, and those not in the corpus |
+| `affected_recall`, `affected_precision` | Against `expected.affected`, when the case lists provisions |
+
+Each line also records `git_commit`, the code the review ran with, so a run resumed on newer code shows which reviews ran on which commit; `meta.json` records `main_commit`, the commit of main the checkout is based on.
+
+A failed review (`result` null) is scored as a review with no findings. `gpu` is null where `nvidia-smi` is not available.
 
 ## 11. Command line
 
@@ -467,6 +495,8 @@ One entry point, `coliziune`, with a group per workstream. The scheduler only ca
 | `coliziune ops check [db] [model] [tools] [embeddings]` (exits 1 if one does not answer) | Workstream 4 |
 | `coliziune ops up [--worker] [--tunnel]` (tool server, API, worker, tunnel; Ctrl+C stops all) | Workstream 4 |
 | `coliziune ops seed-demo [--rotate-tokens]` (demo members and proposals, idempotent) | Workstream 4 |
-| `coliziune bench run --models a,b --modes bare,rag,harness` | Workstream 5 |
+| `coliziune bench run --models a,b [--modes bare,rag,harness] [--split test] [--golden FILE] [--corpus FILE] [--tools-url URL] [--run-id ID] [--repeats N]` (resumable) | Workstream 5 |
+| `coliziune bench report RUN_ID... [--out docs/benchmark.md]` | Workstream 5 |
+| `coliziune bench build-golden`, `coliziune bench export-corpus` | Workstream 5 |
 
-Every command exits non-zero on failure and writes a `pipeline_run` row.
+Every command exits non-zero on failure and writes a `pipeline_run` row; the `bench` commands, run by hand and never by the scheduler, write none.
