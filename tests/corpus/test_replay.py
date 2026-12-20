@@ -196,3 +196,15 @@ def test_parse_fragment_and_blocks() -> None:
     with pytest.raises(Exception, match="is for md/cp/art-182"):
         parse_fragment("cp", ProvisionId.parse("md/cp/art-181-1"), "Articolul 182. Altul\nText")
     assert find_block("a\nbc\nb", "b") == (5, 6)  # whole lines only
+
+
+def test_new_text_holding_amending_instructions_is_not_applied() -> None:
+    """Several changes read as one put the instructions themselves in the new text: never paste them in."""
+    replay = code()
+    before = {pid: n.text for pid, n in replay.nodes.items()}
+    garbled = "de la 2000 la 3000”, iar textul „de la 2000 la 4000” \u2013 cu textul „de la 4000 la 6000"
+    results = replay.apply_law("l", D1, [op("substitute", "md/cp/art-326/alin-1", garbled, find="de bani")])
+    assert [r.problem for r in results] == [
+        "the new text holds amending instructions: several changes were read as one"
+    ]
+    assert {pid: n.text for pid, n in replay.nodes.items()} == before

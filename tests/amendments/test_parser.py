@@ -501,3 +501,51 @@ def test_law_named_with_its_title_before_the_number() -> None:
     )
     result = parse(text, ParseContext(source_act="proiect-2026-251"))
     assert [(o.op, o.target) for o in result.ops] == [("insert", "md/lege-2022-213/art-9/alin-3")]
+
+
+DASH = "\u2013"  # the en dash of `iar textul „...” - cu textul „...”`, as the gazette prints it
+UC = "unități convenționale"
+CHAINED = (
+    f"Art. III. {DASH} Codul penal al Republicii Moldova nr. 985-XV din 18 aprilie 2002 se modifică "
+    "după cum urmează:\n"
+    f"8. Articolul 326: în sancțiunea alineatului (1), textul „de la 500 la 1500 {UC}” se substituie cu "
+    f"textul „de la 2000 la 3000 {UC}”, iar textul „de la 2000 la 4000 {UC}” {DASH} cu textul "
+    f"„de la 4000 la 6000 {UC}”; în sancțiunea alineatului (1¹), textul „de la 500 la 1500 {UC}” se "
+    f"substituie cu textul „de la 2000 la 3000 {UC}”, iar textul „de la 2000 la 4000 {UC}” {DASH} cu "
+    f"textul „de la 3000 la 5000 {UC}”;\n"
+    "9. Articolul 134¹²: la alineatul (2), textul „pînă la 1,0” se substituie cu textul „pînă la 0,5”, "
+    f"iar textul „pînă la 0,5” {DASH} cu textul „pînă la 0,3”.\n"
+)
+"""Law 326/2013, Art. III pct. 8 (shortened), and a chain on one unit: several substitutions a sentence."""
+
+
+def test_chained_substitutions_become_one_operation_each_on_its_own_unit() -> None:
+    result = parse(CHAINED, ParseContext(source_act="lege-2013-326", act="cp"))
+    art_326 = [(str(o.target), o.find, o.text) for o in result.ops if "art-326" in str(o.target)]
+    assert art_326 == [
+        ("md/cp/art-326/alin-1", f"de la 500 la 1500 {UC}", f"de la 2000 la 3000 {UC}"),
+        ("md/cp/art-326/alin-1", f"de la 2000 la 4000 {UC}", f"de la 4000 la 6000 {UC}"),
+        ("md/cp/art-326/alin-1-1", f"de la 500 la 1500 {UC}", f"de la 2000 la 3000 {UC}"),
+        ("md/cp/art-326/alin-1-1", f"de la 2000 la 4000 {UC}", f"de la 3000 la 5000 {UC}"),
+    ]
+    assert all("„" not in o.text and "”" not in o.text for o in result.ops if o.text)
+    assert result.unparsed == []
+
+
+def test_chained_substitutions_take_effect_together_on_the_old_text() -> None:
+    """`„1,0” cu „0,5”, iar „0,5” cu „0,3”`: 0,5 becomes 0,3 first, so the new 0,5 is not changed again."""
+    result = parse(CHAINED, ParseContext(source_act="lege-2013-326", act="cp"))
+    chain = [(o.find, o.text) for o in result.ops if str(o.target) == "md/cp/art-134-12/alin-2"]
+    assert chain == [("pînă la 0,5", "pînă la 0,3"), ("pînă la 1,0", "pînă la 0,5")]
+
+
+def test_a_substitution_that_swallows_other_quotes_is_left_unparsed() -> None:
+    text = (
+        f"Art. I. {DASH} Codul penal al Republicii Moldova nr. 985-XV din 18 aprilie 2002 se modifică "
+        "după cum urmează:\n1. Articolul 16: la alineatul (2), textul „2 ani” se substituie cu textul "
+        "„3 ani” și după "
+        "cuvintele „închisoare” se introduc cuvintele „sau amendă”.\n"
+    )
+    result = parse(text, ParseContext(source_act="lege-2024-1", act="cp"))
+    assert result.ops == []
+    assert [u.reason for u in result.unparsed] == ["several changes in one sentence"]

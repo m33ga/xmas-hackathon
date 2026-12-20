@@ -75,6 +75,14 @@ _SUBSTITUTE_RE = re.compile(
     rf"{_WHAT}\s+„(?P<find>[^„”]+)”\s*,?\s*se\s+(?:substituie|substitute|înlocuiesc|înlocuiește)\s+cu\s+{_WITH}„(?P<text>.*)”",
     re.I | re.S,
 )
+_PAIR_RE = re.compile(
+    rf"{_WHAT}\s+„(?P<find>[^„”]+)”\s*,?\s*"
+    rf"(?:se\s+(?:substituie|substitute|înlocuiesc|înlocuiește)\s+cu|[\u2013\u2014-]\s*cu)\s+"
+    rf"{_WITH}„(?P<text>[^„”]*)”",
+    re.I | re.S,
+)
+"""One substitution of a chain: `textul „A” se substituie cu textul „B”`, or after `iar`, with a dash:
+`textul „C” - cu textul „D”`."""
 _INSERT_WORDS_RE = re.compile(
     rf"după\s+{_WHAT}\s+„(?P<find>[^„”]+)”\s*,?\s*se\s+(?:completează\s+cu|introduce)\s+{_WITH}„(?P<text>.*)”",
     re.I | re.S,
@@ -183,7 +191,12 @@ def _clause_ops(
 def _word_ops(
     instruction: str, act: str, scope: ProvisionId | None, source: AmendmentSource
 ) -> list[AmendmentOp]:
+    if (chained := _chained_substitutions(instruction, act, scope, source)) is not None:
+        return chained
     if match := _SUBSTITUTE_RE.search(instruction):
+        if "„" in match["text"] or "”" in match["text"]:
+            # the new text swallowed other quotes: several changes in one sentence, in a form not read yet
+            raise _Unparsable("several changes in one sentence")
         targets = _targets(instruction[: match.start()], act, scope)
         return [_op(t, "substitute", source, find=match["find"], text=_words(match["text"])) for t in targets]
     if match := _INSERT_WORDS_RE.search(instruction):
@@ -200,6 +213,50 @@ def _word_ops(
         targets = _targets(instruction[: match.start()], act, scope)
         return [_op(t, "repeal", source) for t in targets]
     raise _Unparsable("no known formula")
+
+
+def _chained_substitutions(
+    instruction: str, act: str, scope: ProvisionId | None, source: AmendmentSource
+) -> list[AmendmentOp] | None:
+    """Several substitutions in one sentence, None when there is only one.
+
+    `în sancțiunea alineatului (1), textul „A” se substituie cu textul „B”, iar textul „C” - cu textul „D”;
+    în sancțiunea alineatului (2), ...`: a part that names a unit moves to it (relative to the unit before),
+    one that does not (`iar ...`) stays on the same unit. The substitutions of a sentence take effect
+    together, on the text as it was: where one's new text holds another's words (`„1,0” cu „0,5”, iar
+    „0,5” cu „0,3”`), that other one runs first.
+    """
+    pairs = list(_PAIR_RE.finditer(instruction))
+    if len(pairs) < 2:
+        return None
+    if re.search(r"[^\s;.,]", instruction[pairs[-1].end() :]):
+        raise _Unparsable("several changes in one sentence")
+    planned: list[tuple[ProvisionId, str, str]] = []
+    targets: list[ProvisionId] | None = None
+    start = 0
+    for pair in pairs:
+        between = instruction[start : pair.start()]
+        if targets is None:
+            targets = _targets(between, act, scope)
+        elif find_unit_refs(between):
+            targets = _targets(between, act, targets[0])
+        planned += [(target, pair["find"], _words(pair["text"])) for target in targets]
+        start = pair.end()
+    ordered: list[tuple[ProvisionId, str, str]] = []
+    while planned:
+        ready = next(
+            (
+                item
+                for item in planned
+                if not any(o is not item and o[0] == item[0] and o[1] in item[2] for o in planned)
+            ),
+            None,
+        )
+        if ready is None:
+            raise _Unparsable("substitutions that swap texts")
+        ordered.append(ready)
+        planned.remove(ready)
+    return [_op(target, "substitute", source, find=find, text=text) for target, find, text in ordered]
 
 
 def _insert_ops(
