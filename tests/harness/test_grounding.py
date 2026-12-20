@@ -150,3 +150,13 @@ def test_findings_of_other_kinds_or_targets_are_not_merged():
     model = ground(ModelReview(findings=[finding(target="md/cp/art-60/alin-1", citations=[GOOD])])).findings
 
     assert len(merge([check([OTHER])], model)) == 2
+
+
+def test_merge_prefers_the_check_when_both_cite_as_much():
+    model = ground(ModelReview(findings=[finding(citations=[GOOD])]), {GOOD}, enforce=True).findings
+    model = [model[0].model_copy(update={"explanation": "O explicație mult mai lungă a modelului. " * 5})]
+
+    [merged] = merge(model, [check([OTHER])])
+
+    assert merged.source == "check"
+    assert merged.citations == [OTHER, GOOD]

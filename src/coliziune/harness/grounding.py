@@ -12,8 +12,8 @@
   citations that cannot be resolved this way are `unresolved`; the repair turn is asked to fix those.
 - Without `enforce` (bare mode, the benchmark's baseline "without harness"), well-formed citations are kept
   as the model wrote them, so the benchmark can measure invented citations against the corpus afterwards.
-- Findings with the same kind and target are one problem: `merge` keeps the richer one (more citations,
-  then the longer explanation) with the citations of both.
+- Findings with the same kind and target are one problem: `merge` keeps the richer one (more citations;
+  on a tie the check's, then the longer explanation) with the citations of both.
 """
 
 from collections.abc import Awaitable, Callable, Iterable
@@ -137,5 +137,6 @@ def _accept(citation: str, retrieved: set[str] | None) -> str | None:
     return max(started, key=lambda version: version.rsplit("@", 1)[1]) if started else None
 
 
-def _richness(finding: Finding) -> tuple[int, int, bool]:
-    return len(finding.citations), len(finding.explanation), finding.source == "check"
+def _richness(finding: Finding) -> tuple[int, bool, int]:
+    """More citations first; on a tie the check's finding, a fact, then the longer explanation."""
+    return len(finding.citations), finding.source == "check", len(finding.explanation)
