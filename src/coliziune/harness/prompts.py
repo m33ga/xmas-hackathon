@@ -1,5 +1,6 @@
 """Task text shared by every model and mode. No model-specific wording (docs/evaluation.md, fairness)."""
 
+from collections.abc import Iterable
 from typing import Any
 
 from coliziune.contracts import AmendmentOp, ChangeSet, Finding, SearchHit
@@ -66,8 +67,29 @@ def context_block(hits: list[SearchHit]) -> str:
     lines = ["Provisions of the law in force that may be relevant (cite them by the version id in brackets):"]
     for hit in hits:
         heading = f" {hit.heading}" if hit.heading else ""
-        lines.append(f"- [{hit.version}] {citation(hit.id)}{heading}: «{hit.snippet}»")
+        text = hit.snippet if hit.snippet else "(repealed: no text in force)"
+        lines.append(f"- [{hit.version}] {citation(hit.id)}{heading}: «{text}»")
     return "\n".join(lines)
+
+
+def citable_block(versions: Iterable[str], heading: str = "Version ids you may cite") -> str:
+    """The version ids a finding may cite, one per line with the readable reference."""
+    ordered = sorted(set(versions))
+    if not ordered:
+        return f"{heading}: none."
+    lines = [f"{heading}:"]
+    lines += [f"- {version} ({citation(version.split('@', 1)[0])})" for version in ordered]
+    return "\n".join(lines)
+
+
+def repair_message(unresolved: int, allowed: Iterable[str]) -> str:
+    """The one repair turn: same conversation, the exact ids to cite."""
+    return (
+        f"{unresolved} citation(s) in your review are not version ids from this conversation and will be "
+        "removed. Return the whole review again. Keep every finding you can support, replacing each wrong "
+        "citation with the matching version id from this list, copied exactly; drop a finding only if "
+        "nothing in the list supports it.\n" + citable_block(allowed)
+    )
 
 
 def change_set_prompt(change_set: ChangeSet, context: list[SearchHit] | None = None) -> str:
@@ -91,12 +113,23 @@ def change_set_prompt(change_set: ChangeSet, context: list[SearchHit] | None = N
     return "\n".join(lines)
 
 
-HARNESS_RULES = """
+CITING_RULES = """
+Every finding must cite at least one version id that appears in this conversation, copied exactly.
+The date in a version id is the day that version took effect, not the date of the change set:
+never write a version id yourself. Cite the provisions the problem rests on: the changed provision and
+the provisions whose rule it breaks or changes. Citations not listed in this conversation will be removed.
+"""
+
+RAG_RULES = CITING_RULES
+"""Rag mode: the model cites the provisions pasted into the prompt."""
+
+HARNESS_RULES = (
+    """
 You also have tools that read the law in force. Use them to check what the change set affects:
 who cites a changed provision, the definitions it relies on, related provisions.
-Every finding must cite at least one version id that appears in this conversation, in the text
-below or in a tool result. Citations you have not seen in a tool result will be removed.
 """
+    + CITING_RULES
+)
 
 STRUCTURED_TOOLS_INTRO = """
 To call a tool, answer with {"action": "call", "tool": <name>, "args": {...}}; you get its result as the
@@ -123,6 +156,7 @@ def harness_prompt(
     checks: list[Finding],
     citing: dict[str, Any],
     budget: int,
+    retrieved: Iterable[str] = (),
 ) -> str:
     """The change set plus what the procedure fetched before the model's own tool calls."""
     lines = [change_set_prompt(change_set)]
@@ -135,7 +169,9 @@ def harness_prompt(
                 lines.append(f"- {citation(provision)}: {result_text(view)}")
     if checks:
         lines += ["", "Rule-based checks already found these problems (facts; do not repeat them):"]
-        lines += [f"- {c.severity} {c.kind} on {c.target}: {c.title}" for c in checks]
+        for check in checks:
+            cites = f" (cites {', '.join(check.citations)})" if check.citations else ""
+            lines.append(f"- {check.severity} {check.kind} on {check.target}: {check.title}{cites}")
     if any(citing.values()):
         lines += ["", "Provisions that cite the changed ones:"]
         for provision, hits in citing.items():
@@ -145,5 +181,6 @@ def harness_prompt(
                         f"- [{hit.get('version')}] cites {citation(provision)} as "
                         f"'{hit.get('citation', '')}': «{hit.get('snippet', '')}»"
                     )
+    lines += ["", citable_block(retrieved, "Version ids you may cite so far")]
     lines += ["", f"You may make up to {budget} tool calls to look for other affected provisions."]
     return "\n".join(lines)

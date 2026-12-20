@@ -7,18 +7,20 @@ from datetime import UTC, datetime
 from pydantic_ai import Agent
 from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError, UnexpectedModelBehavior
 from pydantic_ai.mcp import MCPToolset
+from pydantic_ai.models import Model
 from pydantic_ai.output import PromptedOutput, ToolOutput
+from pydantic_ai.usage import RunUsage
 
 from coliziune.contracts import ChangeSet, ModelEntry, ReviewResult, SearchHit, Usage, risk_score
 from coliziune.contracts.review import Mode
 from coliziune.harness import loop
 from coliziune.harness.errors import ModelUnavailable, NotReviewable, ReviewFailed, ServiceUnavailable
-from coliziune.harness.grounding import ground
+from coliziune.harness.grounding import Grounded, ground, guard
 from coliziune.harness.output import ModelReview
 from coliziune.harness.procedure import harness_review
-from coliziune.harness.prompts import INSTRUCTIONS, change_set_prompt
+from coliziune.harness.prompts import INSTRUCTIONS, RAG_RULES, change_set_prompt, repair_message
 from coliziune.harness.registry import build_model
-from coliziune.harness.retrieval import SEARCH_TOOLS, default_toolset, queries, retrieve
+from coliziune.harness.retrieval import default_toolset, rag_context
 
 __all__ = ["NotReviewable", "ReviewFailed", "ServiceUnavailable", "review", "run_review"]
 
@@ -26,7 +28,7 @@ IMPLEMENTED_MODES: tuple[Mode, ...] = ("bare", "rag", "harness")
 DEFAULT_TOOL_BUDGET = 8
 """Tool calls the model may make itself in harness mode (contract 7, `tool_budget`)."""
 RAG_LIMIT = 8
-"""Chunks pasted into the prompt in rag mode."""
+"""Search chunks pasted into the prompt in rag mode, besides the changed and cited provisions."""
 
 
 def output_spec(entry: ModelEntry) -> ToolOutput[ModelReview] | PromptedOutput[ModelReview]:
@@ -80,17 +82,18 @@ async def review(
                 )
                 findings, affected, grounding = outcome.findings, outcome.affected, outcome.grounding
                 usage, tool_calls = outcome.usage, outcome.tool_calls
-            else:
-                context: list[SearchHit] = []
-                tool_calls = 0
-                if mode == "rag":
-                    context = await retrieve(toolset or default_toolset(), change_set, limit=RAG_LIMIT)
-                    tool_calls = len(queries(change_set)) * len(SEARCH_TOOLS)
-                agent = Agent(model, instructions=INSTRUCTIONS, output_type=output_spec(entry))
-                run = await agent.run(change_set_prompt(change_set, context))
-                grounded = ground(run.output, retrieved={hit.version for hit in context})
+            elif mode == "rag":
+                context, tool_calls = await rag_context(
+                    toolset or default_toolset(), change_set, limit=RAG_LIMIT
+                )
+                grounded, usage = await _rag(change_set, entry, model, context)
                 findings, affected, grounding = grounded.findings, grounded.affected, grounded.grounding
-                usage = run.usage
+            else:
+                agent = Agent(model, instructions=INSTRUCTIONS, output_type=output_spec(entry))
+                run = await agent.run(change_set_prompt(change_set))
+                grounded = ground(run.output)  # the baseline: nothing enforced, invented citations counted
+                findings, affected, grounding = grounded.findings, grounded.affected, grounded.grounding
+                usage, tool_calls = run.usage, 0
         except ModelHTTPError as error:
             raise ModelUnavailable(
                 f"model server at {entry.endpoint} refused the request for {entry.model!r} "
@@ -125,3 +128,21 @@ async def review(
         hardware=hardware,
         finished_at=datetime.now(UTC),
     )
+
+
+async def _rag(
+    change_set: ChangeSet, entry: ModelEntry, model: Model, context: list[SearchHit]
+) -> tuple[Grounded, RunUsage]:
+    """One answer from the pasted context, grounded in it, with one repair turn like harness mode."""
+    usage = RunUsage()
+    agent = Agent(model, instructions=INSTRUCTIONS + RAG_RULES, output_type=output_spec(entry))
+    run = await agent.run(change_set_prompt(change_set, context), usage=usage)
+    allowed = {hit.version for hit in context}
+
+    async def repair(unresolved: int) -> ModelReview:
+        again = await agent.run(
+            repair_message(unresolved, allowed), message_history=run.all_messages(), usage=usage
+        )
+        return again.output
+
+    return await guard(run.output, allowed, repair), usage
