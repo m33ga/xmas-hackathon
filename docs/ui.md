@@ -17,6 +17,21 @@ Open `ui/dist/index.html` in a browser. Rebuild after edits. The demo embeds exa
 
 The register filters and sorts the loaded page only; workflow choices come from the returned status field, not inferred voting outcomes. Detail tabs display the selected revision, parser provenance, review evidence, and affected provision IDs only when the backend reports them. Undated review references are not linked to a current version of the law. Risk scores are not percentages or legal verdicts.
 
+## Identity
+
+The look draws on Moldovan folk art: the grapevine, the wheat ear, cross-stitch embroidery and the martisor cord. Every drawing is original and lives in `ui/src/identity/`; `python src/identity/generate.py` (run from `ui/`) draws them again.
+
+| File | Where |
+|---|---|
+| `mark-spic.svg` | The OpenLex mark: a wheat ear, on a linen-coloured plate in the menu |
+| `vita-meniu.svg` | One grapevine across the black menu bar, branches going up and down |
+| `vita-filigran.svg` | A line drawing of a leaf and a bunch, faint beside page titles and behind the dossier summary |
+| `pomul-vietii-filigran.svg` | A tree of life made of vine, faint behind the version history |
+| `snur-martisor.svg` | The red and white cord joining the dossier steps that are done |
+| `chenar.svg`, `spic-cusut.svg` | The cross-stitched border and wheat ear of the footer |
+
+Rules: drawings are CSS backgrounds, never `<img>` (the tests check that the page has none). Watermarks sit behind text at about 10% opacity; everything in the menu bar sits on solid black with a black halo, so it stays readable over the vine. State colours keep their meaning: red is risk, green is done. No state symbols (coat of arms, flag, Parliament or wine-brand logos): OpenLex is not an official site.
+
 ## API and Pages
 
 Generate the public export on a checkout that supports `uv run coliziune ops export`.
