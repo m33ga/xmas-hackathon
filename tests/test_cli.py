@@ -10,14 +10,17 @@ def test_version():
     assert result.stdout.strip() == __version__
 
 
-def test_gazette_sync_takes_since_or_days_not_both():
-    result = CliRunner().invoke(app, ["gazette", "sync", "--since", "2026-01-01", "--days", "14"])
-    assert result.exit_code == 2
-    assert "not both" in result.output
-
-
-def test_the_bootstrap_does_not_backfill_the_gazette():
+def test_the_bootstrap_fetches_only_the_laws_since_the_snapshot():
     from coliziune.ops.daily import BOOTSTRAP_SCHEDULE, load_schedule
 
-    runs = [step.run for step in load_schedule(BOOTSTRAP_SCHEDULE).steps if step.run.startswith("gazette")]
-    assert runs == ["gazette sync --since 2009-04-14 --until 2009-04-14", "gazette sync --days 14"]
+    steps = load_schedule(BOOTSTRAP_SCHEDULE).steps
+    runs = [step.run for step in steps if step.run.startswith("gazette")]
+    assert runs == [
+        "gazette sync --since 2009-04-14 --until 2009-04-14",
+        "gazette sync --laws-only --since 2019-01-12",
+    ]
+    assert [s.run for s in steps if s.run.startswith("corpus")] == [
+        "corpus rebuild --act cp --base-only",
+        "corpus import-snapshot --act cp --replay",
+        "corpus index --changed-only",
+    ]

@@ -2,7 +2,7 @@
 # Each step is a `coliziune` command run as its own process. A step whose command does not exist yet is
 # skipped; a step whose `needs` failed or was skipped is skipped too. Logs: data/logs/<date>/<step>.log.
 # A fresh machine runs `coliziune ops bootstrap` once first (config/bootstrap.yaml): the gazette sync below
-# only looks two weeks back from the newest stored issue, so it never fetches the years before.
+# only looks two weeks back from the newest stored issue.
 steps:
   - name: migrate
     # New migrations from a `git pull` apply before any step reads the tables.
@@ -10,10 +10,16 @@ steps:
   - name: gazette
     needs: [migrate]
     run: gazette sync
-  - name: corpus
-    # The base text (MO 72-74/2009), then every stored amending law replayed in order (consolidation).
-    run: corpus rebuild --act cp
+  - name: corpus-base
+    # The base text (MO 72-74/2009) ...
+    run: corpus rebuild --act cp --base-only
     needs: [gazette]
+  - name: corpus
+    # ... the State Register snapshot in force from 2019-01-12, then every stored amending law in force
+    # after that day replayed in order (consolidation). A full `corpus rebuild` would replay every law
+    # since 2009 instead: fewer of their operations apply, and it drops the snapshot.
+    run: corpus import-snapshot --act cp --replay
+    needs: [corpus-base]
   - name: index
     # Chunks and bge-m3 embeddings of the versions that have none yet (EMBEDDINGS_URL must answer).
     run: corpus index --changed-only

@@ -90,23 +90,14 @@ lms load text-embedding-bge-m3 --gpu off -y        # on the CPU: the GPU stays f
 
 On a Mac, or with another server (llama.cpp: `llama-server -m bge-m3-q8_0.gguf --embeddings --port 8081`), point `EMBEDDINGS_URL` at it and set `EMBEDDINGS_MODEL` to the name it expects (`bge-m3` for llama.cpp).
 
-Then fill the corpus once (about 10 minutes, most of it the embeddings) and check that everything answers:
+Then fill the corpus once and check that everything answers:
 
 ```
-uv run coliziune ops bootstrap     # the 2009 Criminal Code issue (MO 72-74/2009), the last two weeks, corpus, index
+uv run coliziune ops bootstrap     # gazette issues, corpus, index (config/bootstrap.yaml); about an hour
 uv run coliziune ops check         # db, model, tools, embeddings: exits 1 and says what to fix
 ```
 
-`ops bootstrap` does not fetch the years in between (no historic backfill): the corpus is the 2009 republication plus the amending laws that are stored, and from then on `ops daily` (`config/schedule.yaml`) fetches every new issue, rebuilds and indexes the corpus, syncs bills, queues and runs their reviews and writes the static export.
-
-The history of the Criminal Code (every law that amended it since 2009, so the corpus holds today's text and not only the 2009 one) is a separate, optional step:
-
-```
-uv run coliziune ops backfill --dry-run    # the steps it will run
-uv run coliziune ops backfill              # then corpus rebuild and index
-```
-
-It does not download every gazette issue: the laws up to 2019 come from the old State Register's list of the Code's amendments (`config/backfill/cp.yaml`, 83 acts in 68 issues), so only those issues are fetched (on the reference PC 18 minutes and 0.5 GB). After 2019 there is no such list, so `--gap` (on by default) fetches every issue that holds a law from 2019-01-12 up to the oldest stored issue: about 26 minutes and 0.4 GB per year. `--no-gap` skips it. Safe to stop and run again.
+The corpus is built in three layers: the 2009 republication (MO 72-74/2009), the State Register's consolidated text in force from 2019-01-12 (committed, see "Backup corpus" below), and every amending law published since then, replayed on top. So `ops bootstrap` fetches only the 2009 issue and the issues since 2019-01-12 that hold a law, not the years in between. On the reference PC, 2019-01 to 2022-09 took 11 minutes (166 PDFs) and one later year 26 minutes (83 PDFs, about 0.4 GB); the corpus steps take about 10 minutes and the index about 15. It is safe to stop and run again. From then on `ops daily` (`config/schedule.yaml`) fetches every new issue, rebuilds and indexes the corpus the same way, syncs bills, queues and runs their reviews and writes the static export.
 
 Rag and harness modes need the MCP tool server at `TOOLS_URL` (`.env`), over the corpus in Postgres:
 
@@ -183,7 +174,7 @@ ngrok prints the public `https://....ngrok-free.app` URL; the API is at `<url>/a
 
 ## Backup corpus
 
-The corpus comes from our gazette pipeline: `gazette sync`, then `corpus rebuild --act cp` (the 2009 republication and every amending law since). When that pipeline is unavailable or incomplete, for example before the gazette backfill reaches recent years, load the backup corpus instead:
+The corpus comes from our gazette pipeline (`gazette sync`) and the State Register snapshot. `corpus rebuild --act cp` alone replays every amending law since 2009 on the 2009 republication; `ops bootstrap` and `ops daily` put the snapshot in between instead. By hand:
 
 ```
 uv run coliziune corpus import-snapshot --act cp            # on top of the base text, or alone on an empty database
@@ -191,7 +182,7 @@ uv run coliziune corpus rebuild --act cp --base-only        # optional: the 2009
 uv run coliziune corpus import-snapshot --act cp --replay   # then the laws in force after 2019-01-12 from the stored gazette issues
 ```
 
-It adds the consolidated text of the Criminal Code as published in the State Register (Registrul de stat al actelor juridice), in force from 2019-01-12, committed in `corpus/snapshots/md-cp/`. Its versions are credited to the act `registru-2019-985` (kind `snapshot`), so they are never mistaken for our own consolidation. It is a fallback, not the source of truth, and is never scheduled. Running it again replaces only its own versions; it refuses to go under newer versions written by anything else. `--replay` then replays the amending laws in force after the snapshot's day on top of it (replacing earlier replays of those laws); it refuses after a full `corpus rebuild`, whose replay of the laws before 2019 it would overwrite. A later `corpus rebuild` replaces the act and drops the snapshot: import it again afterwards.
+It adds the consolidated text of the Criminal Code as published in the State Register (Registrul de stat al actelor juridice), in force from 2019-01-12, committed in `corpus/snapshots/md-cp/`. Its versions are credited to the act `registru-2019-985` (kind `snapshot`), so they are never mistaken for our own consolidation. `ops bootstrap` and `ops daily` build the corpus this way (base, snapshot, replay): replaying every law since 2009 on the 2009 text instead (`corpus rebuild --act cp`) applied 828 of 963 operations (86 %) on the reference PC, against 377 of 416 (91 %) for the laws after the snapshot. Running it again replaces only its own versions; it refuses to go under newer versions written by anything else. `--replay` then replays the amending laws in force after the snapshot's day on top of it (replacing earlier replays of those laws); it refuses after a full `corpus rebuild`, whose replay of the laws before 2019 it would overwrite. A later `corpus rebuild` replaces the act and drops the snapshot: import it again afterwards.
 
 ## 8. Demo runbook
 

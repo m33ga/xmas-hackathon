@@ -308,10 +308,6 @@ def gazette_sync(
     until: Annotated[
         str | None, typer.Option(help="Last publication date, YYYY-MM-DD (default: today)")
     ] = None,
-    days: Annotated[
-        int | None,
-        typer.Option(help="Only the last N days (instead of --since), e.g. on a fresh machine", min=1),
-    ] = None,
     limit: Annotated[int | None, typer.Option(help="Stop after this many listed issues")] = None,
     delay: Annotated[float, typer.Option(help="Seconds between requests to monitorul.gov.md")] = 1.0,
     refetch: Annotated[bool, typer.Option("--refetch", help="Download PDFs again even when stored")] = False,
@@ -324,7 +320,7 @@ def gazette_sync(
 ) -> None:
     """Store Monitorul Oficial issues and their PDFs (Part I when split); logs a pipeline_run."""
     import json
-    from datetime import date, timedelta
+    from datetime import date
 
     from coliziune.db import record_run
     from coliziune.sources.monitorul import MonitorulClient
@@ -337,18 +333,13 @@ def gazette_sync(
         except ValueError:
             raise typer.BadParameter("expected YYYY-MM-DD", param_hint=name) from None
 
-    if since and days:
-        raise typer.BadParameter("give --since or --days, not both", param_hint="--days")
     store = RawStore(raw_dir or raw_root())
     with (
         connect(autocommit=True) as conn,
         record_run(conn, gazette.JOB) as run,
         MonitorulClient(delay=delay) as client,
     ):
-        if days:
-            first = date.today() - timedelta(days=days)
-        else:
-            first = parse_day(since, "--since") if since else gazette.default_since(conn)
+        first = parse_day(since, "--since") if since else gazette.default_since(conn)
         last = parse_day(until, "--until") if until else date.today()
         stats = gazette.sync_gazette(
             conn, client, store, since=first, until=last, limit=limit, refetch=refetch, laws_only=laws_only
@@ -872,7 +863,7 @@ def ops_bootstrap(
         "config/bootstrap.yaml"
     ),
 ) -> None:
-    """Fill a fresh machine once: the Criminal Code's base issue, the last two weeks, the corpus, its index.
+    """Fill a fresh machine once: the Criminal Code's base issue, the laws since 2019, corpus, index.
 
     Safe to run again; it continues where it stopped. Logged as a `bootstrap` pipeline_run.
     """
@@ -1017,39 +1008,3 @@ def ops_seed_demo(
         conn.commit()
     for line in report:
         typer.echo(line)
-
-
-@ops_app.command("backfill")
-def ops_backfill(
-    amendments: Annotated[
-        Path, typer.Option("--list", help="The amending laws to fetch", exists=True)
-    ] = Path("config/backfill/cp.yaml"),
-    gap: Annotated[
-        bool, typer.Option(help="Also fetch the laws after the list, up to the stored issues (slow)")
-    ] = True,
-    dry_run: Annotated[bool, typer.Option("--dry-run", help="Print the steps, run nothing")] = False,
-) -> None:
-    """Fetch the gazette issues that amended the Criminal Code since 2009, then rebuild and index it.
-
-    One-time and optional (hours with --gap); safe to stop and run again. Logged as a `backfill`
-    pipeline_run.
-    """
-    import json
-
-    from coliziune.ops.backfill import JOB, backfill_schedule, load_list
-    from coliziune.ops.daily import run_daily
-
-    listed = load_list(amendments)
-    with connect(autocommit=True) as conn:
-        row = conn.execute(
-            "select min(published_on) from gazette_issue where published_on > %s", (listed.listed_until,)
-        ).fetchone()
-        schedule = backfill_schedule(listed, gap=gap, gap_until=row[0] if row else None)
-        if dry_run:
-            for step in schedule.steps:
-                typer.echo(f"{step.name}: coliziune {step.run}")
-            return
-        results = run_daily(conn, schedule, job=JOB)
-    typer.echo(json.dumps(results, ensure_ascii=False, indent=2))
-    if any(r["outcome"] == "failed" for r in results.values()):
-        raise typer.Exit(1)
