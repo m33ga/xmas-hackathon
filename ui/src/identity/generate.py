@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (long SVG strings and coordinate formulas read better on one line)
 """OpenLex identity drawings: grapevine, tree of life, wheat ear and martisor cord, as SVG.
 
 Run `python src/identity/generate.py` from `ui/` to write the SVG files next to this script.
@@ -93,17 +94,34 @@ def leaf(cx: float, cy: float, size: float, rot: float, p: dict, uid: str, line:
                 sth = math.radians(a + rot + side * 42)
                 eth = math.radians(a + rot + side * 22)
                 mx, my = bx + ln * 0.55 * math.sin(sth), by - ln * 0.55 * math.cos(sth)
-                ex, ey = bx + ln * math.sin(eth) + ln * 0.35 * math.sin(sth), by - ln * math.cos(eth) - ln * 0.35 * math.cos(sth)
+                ex, ey = (
+                    bx + ln * math.sin(eth) + ln * 0.35 * math.sin(sth),
+                    by - ln * math.cos(eth) - ln * 0.35 * math.cos(sth),
+                )
                 side_veins.append(f"M{bx:.1f} {by:.1f}Q{mx:.1f} {my:.1f} {ex:.1f} {ey:.1f}")
     color = p if line else p["vein"]
     width = 1.0 if line else max(0.7, size / 38)
-    for d, w, o in (("".join(veins), width, 1 if line else 0.8), ("".join(side_veins), width * 0.5, 0.7 if line else 0.35)):
-        out.append(f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{w:.2f}" stroke-linecap="round" opacity="{o}"/>')
+    for d, w, o in (
+        ("".join(veins), width, 1 if line else 0.8),
+        ("".join(side_veins), width * 0.5, 0.7 if line else 0.35),
+    ):
+        out.append(
+            f'<path d="{d}" fill="none" stroke="{color}" stroke-width="{w:.2f}" stroke-linecap="round" opacity="{o}"/>'
+        )
     return "".join(out)
 
 
-def cluster(cx: float, top: float, width: float, height: float, berry: float, seed: int, p, uid: str,
-            line: bool = False) -> str:
+def cluster(
+    cx: float,
+    top: float,
+    width: float,
+    height: float,
+    berry: float,
+    seed: int,
+    p,
+    uid: str,
+    line: bool = False,
+) -> str:
     """A bunch hanging from (cx, top): berries in rows, wide at the shoulders, narrow at the tip."""
     rnd = random.Random(seed)
 
@@ -146,15 +164,25 @@ def cluster(cx: float, top: float, width: float, height: float, berry: float, se
     return "".join(out)
 
 
-def tendril(x: float, y: float, angle: float, reach: float, turns: float, r0: float, flip: int,
-            color: str, width: float = 1.6) -> str:
+def tendril(
+    x: float,
+    y: float,
+    angle: float,
+    reach: float,
+    turns: float,
+    r0: float,
+    flip: int,
+    color: str,
+    width: float = 1.6,
+) -> str:
     """A tendril: a short reach, then a spiral that tightens, drawn as one tapering stroke."""
     pts = []
     a = math.radians(angle)
     for i in range(12):
         t = i / 11
-        pts.append((x + reach * t * math.cos(a) + flip * 4 * math.sin(t * math.pi),
-                    y + reach * t * math.sin(a)))
+        pts.append(
+            (x + reach * t * math.cos(a) + flip * 4 * math.sin(t * math.pi), y + reach * t * math.sin(a))
+        )
     ex, ey = pts[-1]
     # the spiral turns around a centre beside the end of the reach, tightening as it goes
     cx = ex + flip * r0 * -math.sin(a)
@@ -190,7 +218,9 @@ def curve(x0, y0, x1, y1, bend, n=60):
     pts = []
     for i in range(n):
         t = i / (n - 1)
-        pts.append((x0 + (x1 - x0) * t, y0 + (y1 - y0) * t + bend * math.sin(t * math.pi * 1.0) * math.sin(t * 6.3)))
+        pts.append(
+            (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t + bend * math.sin(t * math.pi * 1.0) * math.sin(t * 6.3))
+        )
     return pts
 
 
@@ -204,11 +234,18 @@ def garland(seed: int = 21) -> str:
     p, uid = NIGHT, "g"
     w, h = 1600, 120
     rnd = random.Random(seed)
+
     # taller arches where the menu's pills sit (logo and links on the left, buttons on the right),
     # so the vine climbs over and dips under them; calmer in the open middle
-    near_buttons = lambda x: min(1.0, math.exp(-(((x - 390) / 330) ** 2)) + math.exp(-(((x - 1360) / 210) ** 2)))
-    amp = lambda x: 15 + 31 * near_buttons(x)
-    wave = lambda x: 62 + amp(x) * math.sin(x * 0.0158 + 0.67) + 3 * math.sin(x * 0.037 + 1.3)
+    def near_buttons(x):
+        return min(1.0, math.exp(-(((x - 390) / 330) ** 2)) + math.exp(-(((x - 1360) / 210) ** 2)))
+
+    def amp(x):
+        return 15 + 31 * near_buttons(x)
+
+    def wave(x):
+        return 62 + amp(x) * math.sin(x * 0.0158 + 0.67) + 3 * math.sin(x * 0.037 + 1.3)
+
     xs = [-10 + (w + 20) * i / 319 for i in range(320)]
     under, over = [defs(p, uid)], []
     # branch points along the vine, unevenly spaced
@@ -227,22 +264,58 @@ def garland(seed: int = 21) -> str:
         else:
             x1, y1 = x0 + lean, min(100, y0 + rnd.uniform(20, 28)) if y0 < 80 else y0 + rnd.uniform(6, 10)
         cx, cy = (x0 + x1) / 2 + lean * 0.6, (y0 + y1) / 2
-        stem = [((1 - t) ** 2 * x0 + 2 * (1 - t) * t * cx + t * t * x1,
-                 (1 - t) ** 2 * y0 + 2 * (1 - t) * t * cy + t * t * y1) for t in (j / 24 for j in range(25))]
+        stem = [
+            (
+                (1 - t) ** 2 * x0 + 2 * (1 - t) * t * cx + t * t * x1,
+                (1 - t) ** 2 * y0 + 2 * (1 - t) * t * cy + t * t * y1,
+            )
+            for t in (j / 24 for j in range(25))
+        ]
         under.append(cane(stem, 3.6, 2.2, uid, p))
         ang = math.degrees(math.atan2(x1 - cx, -(y1 - cy)))  # direction at the tip, 0 = up
         kind = rnd.random()
         if up:
-            over.append(leaf(x1, y1, rnd.uniform(21, 24) if y1 > 38 else rnd.uniform(15, 17), ang + rnd.uniform(-15, 15), p, uid))
+            over.append(
+                leaf(
+                    x1,
+                    y1,
+                    rnd.uniform(21, 24) if y1 > 38 else rnd.uniform(15, 17),
+                    ang + rnd.uniform(-15, 15),
+                    p,
+                    uid,
+                )
+            )
             if kind < 0.45:
-                under.append(tendril(x1 - lean * 0.3, y1 + 6, -90 + rnd.uniform(-30, 30), 6, 1.6, 6,
-                                     rnd.choice((-1, 1)), p["tendril"], 1.3))
+                under.append(
+                    tendril(
+                        x1 - lean * 0.3,
+                        y1 + 6,
+                        -90 + rnd.uniform(-30, 30),
+                        6,
+                        1.6,
+                        6,
+                        rnd.choice((-1, 1)),
+                        p["tendril"],
+                        1.3,
+                    )
+                )
         elif kind < 0.5 and y1 < 86:
             over.append(cluster(x1, y1 - 2, 30, min(36, 116 - y1), 4.3, 100 + i, p, uid))
         elif kind < 0.85:
-            over.append(leaf(x1, y1, rnd.uniform(19, 22) if y1 < 86 else rnd.uniform(14, 16), ang + rnd.uniform(-15, 15), p, uid))
+            over.append(
+                leaf(
+                    x1,
+                    y1,
+                    rnd.uniform(19, 22) if y1 < 86 else rnd.uniform(14, 16),
+                    ang + rnd.uniform(-15, 15),
+                    p,
+                    uid,
+                )
+            )
         else:
-            under.append(tendril(x1, y1, 90 + rnd.uniform(-25, 25), 4, 1.8, 6, rnd.choice((-1, 1)), p["tendril"], 1.3))
+            under.append(
+                tendril(x1, y1, 90 + rnd.uniform(-25, 25), 4, 1.8, 6, rnd.choice((-1, 1)), p["tendril"], 1.3)
+            )
     main = cane([(x, wave(x)) for x in xs], 6.5, 5, uid, p)
     # small leaves straight on the vine, between the branches
     for x0 in (points[j][0] + 30 for j in range(0, len(points) - 1, 2)):
@@ -262,9 +335,14 @@ def wheat_mark(dark: bool = False) -> str:
         f'<stop offset="1" stop-color="{gold2}"/></linearGradient>'
         "</defs>"
     ]
-    stem = lambda t: (32 + 3.5 * math.sin(t * 2.4), 92 - 78 * t)  # t: 0 at the foot, 1 at the tip
+
+    def stem(t):
+        return (32 + 3.5 * math.sin(t * 2.4), 92 - 78 * t)  # t: 0 at the foot, 1 at the tip
+
     sx = [stem(i / 30) for i in range(31)]
-    parts.append(f'<path d="{path_of(sx, close=False)}" fill="none" stroke="{line}" stroke-width="2" stroke-linecap="round"/>')
+    parts.append(
+        f'<path d="{path_of(sx, close=False)}" fill="none" stroke="{line}" stroke-width="2" stroke-linecap="round"/>'
+    )
     parts.append(  # the blade at the foot
         f'<path d="M32 80C24 74 15 70 9 58C18 62 26 66 32 74Z" fill="url(#wg)" stroke="{line}" stroke-width="0.9"/>'
     )
@@ -276,16 +354,24 @@ def wheat_mark(dark: bool = False) -> str:
         for side in (-1, 1):
             ang = side * (34 - i * 2)
             gx, gy = x + side * 1.2, y + 2
-            parts.append(f'<path d="{grain}" transform="translate({gx:.1f} {gy:.1f}) rotate({ang})" '
-                         f'fill="url(#wg)" stroke="{line}" stroke-width="0.8"/>')
+            parts.append(
+                f'<path d="{grain}" transform="translate({gx:.1f} {gy:.1f}) rotate({ang})" '
+                f'fill="url(#wg)" stroke="{line}" stroke-width="0.8"/>'
+            )
             tip_x = gx + 14 * math.sin(math.radians(ang))
             tip_y = gy - 14 * math.cos(math.radians(ang))
-            awns.append(f"M{tip_x:.1f} {tip_y:.1f}L{tip_x + 10 * math.sin(math.radians(ang * 0.7)):.1f} "
-                        f"{tip_y - 10 * math.cos(math.radians(ang * 0.7)):.1f}")
+            awns.append(
+                f"M{tip_x:.1f} {tip_y:.1f}L{tip_x + 10 * math.sin(math.radians(ang * 0.7)):.1f} "
+                f"{tip_y - 10 * math.cos(math.radians(ang * 0.7)):.1f}"
+            )
     x, y = stem(1)
-    parts.append(f'<path d="{grain}" transform="translate({x:.1f} {y + 3:.1f})" fill="url(#wg)" stroke="{line}" stroke-width="0.8"/>')
+    parts.append(
+        f'<path d="{grain}" transform="translate({x:.1f} {y + 3:.1f})" fill="url(#wg)" stroke="{line}" stroke-width="0.8"/>'
+    )
     awns.append(f"M{x:.1f} {y - 11:.1f}L{x:.1f} {y - 13:.1f}")
-    parts.append(f'<path d="{"".join(awns)}" fill="none" stroke="{gold2}" stroke-width="0.9" stroke-linecap="round"/>')
+    parts.append(
+        f'<path d="{"".join(awns)}" fill="none" stroke="{gold2}" stroke-width="0.9" stroke-linecap="round"/>'
+    )
     return svg(w, h, "".join(parts))
 
 
@@ -297,7 +383,9 @@ def branch() -> str:
     parts = [defs(p, uid), cane(line, 16, 7, uid, p)]
     parts.append(leaf(420, 120, 105, -25, p, uid))
     parts.append(leaf(150, 170, 92, 20, p, uid))
-    parts.append(f'<path d="M300 168Q312 200 300 232" stroke="{p["cane"][0]}" stroke-width="5" fill="none" stroke-linecap="round"/>')
+    parts.append(
+        f'<path d="M300 168Q312 200 300 232" stroke="{p["cane"][0]}" stroke-width="5" fill="none" stroke-linecap="round"/>'
+    )
     parts.append(cluster(300, 222, 200, 260, 15, 11, p, uid))
     parts.append(leaf(470, 330, 70, 150, p, uid))
     parts.append(tendril(58, 168, -150, 26, 2.0, 16, -1, p["tendril"], 2.2))
@@ -311,8 +399,8 @@ def watermark() -> str:
     w, h = 420, 440
     parts = [f'<g fill="none" stroke="{color}" stroke-width="1.3" stroke-linecap="round">']
     parts.append(leaf(140, 150, 95, -15, color, "w", line=True))
-    parts.append(f'<path d="M140 150Q200 150 250 176"/>')
-    parts.append(f'<path d="M250 176Q262 196 256 214"/>')
+    parts.append('<path d="M140 150Q200 150 250 176"/>')
+    parts.append('<path d="M250 176Q262 196 256 214"/>')
     parts.append(cluster(256, 206, 150, 220, 13, 5, color, "w", line=True))
     parts.append(tendril(250, 176, -40, 30, 2.0, 16, 1, color, 1.3))
     parts.append("</g>")
@@ -325,16 +413,27 @@ def tree_of_life() -> str:
     color = "#020D80"
     w, h = 260, 340
     cx = w / 2
-    trunk = lambda t: (cx + 9 * math.sin(t * 7.5), 326 - 300 * t)  # t: 0 root, 1 top
+
+    def trunk(t):
+        return (cx + 9 * math.sin(t * 7.5), 326 - 300 * t)  # t: 0 root, 1 top
+
     pts = [trunk(i / 60) for i in range(61)]
-    parts = [f'<g fill="none" stroke="{color}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">']
+    parts = [
+        f'<g fill="none" stroke="{color}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">'
+    ]
     # the trunk as a double line, wider at the root
     left = [(x - 5 * (1 - i / 60) - 1, y) for i, (x, y) in enumerate(pts)]
     right = [(x + 5 * (1 - i / 60) + 1, y) for i, (x, y) in enumerate(pts)]
     parts.append(f'<path d="{path_of(left, close=False)}"/><path d="{path_of(right, close=False)}"/>')
-    parts.append(f'<path d="M{cx - 30} 330Q{cx} 318 {cx + 30} 330M{cx - 18} 336Q{cx} 328 {cx + 18} 336"/>')  # roots
+    parts.append(
+        f'<path d="M{cx - 30} 330Q{cx} 318 {cx + 30} 330M{cx - 18} 336Q{cx} 328 {cx + 18} 336"/>'
+    )  # roots
     tiers = [  # (height along the trunk, reach, what hangs at the tip)
-        (0.2, 92, "bunch"), (0.38, 82, "leaf"), (0.55, 70, "bunch"), (0.7, 58, "leaf"), (0.83, 42, "tendril"),
+        (0.2, 92, "bunch"),
+        (0.38, 82, "leaf"),
+        (0.55, 70, "bunch"),
+        (0.7, 58, "leaf"),
+        (0.83, 42, "tendril"),
     ]
     for i, (t, reach, tip) in enumerate(tiers):
         x0, y0 = trunk(t)
@@ -345,8 +444,12 @@ def tree_of_life() -> str:
             if tip == "leaf":
                 parts.append(leaf(x1, y1, 26 - i * 1.5, side * 60, color, "t", line=True))
             elif tip == "bunch":
-                parts.append(f'<path d="M{x1:.1f} {y1:.1f}Q{x1 + side * 4:.1f} {y1 + 5:.1f} {x1:.1f} {y1 + 9:.1f}"/>')
-                parts.append(cluster(x1, y1 + 7, 34 - i * 3, 52 - i * 6, 5.2, 40 + i * 2 + side, color, "t", line=True))
+                parts.append(
+                    f'<path d="M{x1:.1f} {y1:.1f}Q{x1 + side * 4:.1f} {y1 + 5:.1f} {x1:.1f} {y1 + 9:.1f}"/>'
+                )
+                parts.append(
+                    cluster(x1, y1 + 7, 34 - i * 3, 52 - i * 6, 5.2, 40 + i * 2 + side, color, "t", line=True)
+                )
                 parts.append(leaf(x1 - side * 26, y1 - 2, 17, side * 40 - 10 * side, color, "t", line=True))
             else:
                 parts.append(tendril(x1, y1, -90 - side * 30, 6, 1.8, 8, side, color, 1.3))
@@ -362,14 +465,24 @@ def tree_of_life() -> str:
 
 def accent_leaf() -> str:
     p, uid = DAY, "a"
-    return svg(140, 166, defs(p, uid) + leaf(70, 128, 62, 0, p, uid) +
-               f'<path d="M70 128L75 152" stroke="{p["cane"][0]}" stroke-width="3" stroke-linecap="round"/>')
+    return svg(
+        140,
+        166,
+        defs(p, uid)
+        + leaf(70, 128, 62, 0, p, uid)
+        + f'<path d="M70 128L75 152" stroke="{p["cane"][0]}" stroke-width="3" stroke-linecap="round"/>',
+    )
 
 
 def accent_bunch() -> str:
     p, uid = DAY, "c"
-    return svg(120, 170, defs(p, uid) + f'<path d="M60 4Q66 14 60 22" stroke="{p["cane"][0]}" stroke-width="3" fill="none"/>'
-               + cluster(60, 18, 84, 120, 8, 2, p, uid))
+    return svg(
+        120,
+        170,
+        defs(p, uid)
+        + f'<path d="M60 4Q66 14 60 22" stroke="{p["cane"][0]}" stroke-width="3" fill="none"/>'
+        + cluster(60, 18, 84, 120, 8, 2, p, uid),
+    )
 
 
 STITCH = {"R": "#B42D16", "K": "#1C1B1A", "Y": "#B8801F"}
@@ -405,15 +518,33 @@ def border_tile() -> list[str]:
 
 
 STITCHED_WHEAT = [
-    "....Y....", "...YKY...", "..Y.K.Y..", "...YKY...", "..Y.K.Y..", "...YKY...", "..Y.K.Y..", "...YKY...",
-    "..Y.K.Y..", "...YKY...", "....K....", "....K....", "...K.K...", "..K...K..", "....K....", "....K....",
+    "....Y....",
+    "...YKY...",
+    "..Y.K.Y..",
+    "...YKY...",
+    "..Y.K.Y..",
+    "...YKY...",
+    "..Y.K.Y..",
+    "...YKY...",
+    "..Y.K.Y..",
+    "...YKY...",
+    "....K....",
+    "....K....",
+    "...K.K...",
+    "..K...K..",
+    "....K....",
+    "....K....",
 ]
 
 
 def cord_tile() -> str:
     """Martisor cord: red and white threads twisted together, one repeat."""
-    return svg(16, 8, '<rect width="16" height="8" fill="#FFFFFF"/>'
-                      '<path d="M-4 8L4 0M4 8L12 0M12 8L20 0" stroke="#B42D16" stroke-width="3.4"/>')
+    return svg(
+        16,
+        8,
+        '<rect width="16" height="8" fill="#FFFFFF"/>'
+        '<path d="M-4 8L4 0M4 8L12 0M12 8L20 0" stroke="#B42D16" stroke-width="3.4"/>',
+    )
 
 
 FILES = {
