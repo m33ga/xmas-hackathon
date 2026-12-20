@@ -66,7 +66,7 @@ OpenLex moves the knowledge out of the model and into a local corpus and tools. 
 | LM Studio | Any OpenAI-compatible server works: llama.cpp server or vLLM, both open source |
 | Open-weight licences and future releases | We keep the weights we use. Several model families are benchmarked, so no single licence is critical |
 | Monitorul Oficial and Parliament portal | The originals already fetched are stored with their hashes. New items wait until the source returns; endpoint tests flag changes |
-| legis.md | Not used. Official data access from the State Register is the production path |
+| State Register (legis.md) | No live access: legis.md blocks automated clients. One consolidated text of the Criminal Code, in force on 2019-01-12 and archived by the Internet Archive from the old register (lex.justice.md), is committed as a layer of the corpus; every later law is replayed from the gazette. Without it, `corpus rebuild` replays every law since 2009 on the 2009 text. Official data access remains the production path |
 | ngrok and GitHub Pages | Demo conveniences only. In production, the API and the site run on the institution's own network |
 | Python libraries, Postgres, embedding model | Open source, pinned versions, run locally |
 
@@ -74,6 +74,7 @@ OpenLex moves the knowledge out of the model and into a local corpus and tools. 
 
 - **Quality:** the benchmark compares each small model with and without the harness, and with a much larger model without it, on cases whose answers come from the law itself. See [evaluation.md](evaluation.md).
 - **Honesty:** test cases are held out from tuning, results come with intervals, and failures are reported.
+- **Corpus fidelity:** the Criminal Code we rebuild from the gazette is compared, unit by unit, with every archived consolidated text of the old State Register: 81 % of units identical in May 2016, 73 % in January 2019, reproduced by `coliziune corpus verify` ([corpus-match-rate.md](corpus-match-rate.md)). Each amendment we cannot apply is stored with its reason.
 - **Cost:** the price of the machine, the energy per review and reviews per day, against the price of the same reviews on a hosted model, shown as a reference only.
 
 ## Jury criteria

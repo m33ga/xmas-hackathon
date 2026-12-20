@@ -3,8 +3,8 @@
 Our pipeline (gazette sync, corpus rebuild, amendment replay) is the source of truth. When it is unavailable
 or incomplete, this module loads a committed consolidated text of a code instead: the text of the State
 Register of Legal Acts (Registrul de stat al actelor juridice, lex.justice.md) in force on a given day.
-Official texts are not under copyright in Moldova (Law 139/2010). It is a fallback, never part of
-`config/schedule.yaml`.
+Official texts are not under copyright in Moldova (Law 139/2010). `ops bootstrap` and `ops daily`
+(`config/schedule.yaml`) build the corpus as base text, snapshot, then replay of the later laws.
 
 Each snapshot is a pair of files in `corpus/snapshots/md-<act>/`: `<in force>.md`, the register's text as
 published, one paragraph per line, and `<in force>.json`, its metadata (`in_force` is the day the newest

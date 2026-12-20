@@ -104,7 +104,7 @@ One Postgres database with the `vector` and `unaccent` extensions.
 
 - One chunk per paragraph, prefixed with its law, article and heading so the chunk makes sense alone.
 - Full-text search uses the `ro_unaccent` configuration (Romanian stemming plus `unaccent`) over text passed through `ro_fold`, which writes â as î, so "pînă" and "până" match. Both are defined in `db/migrations/0001_init.sql`.
-- Embeddings come from one fixed multilingual model, independent of the chat model, so swapping chat models never changes retrieval. Proposed: bge-m3.
+- Embeddings come from one fixed multilingual model, independent of the chat model, so swapping chat models never changes retrieval: bge-m3 (1024 dimensions), behind an OpenAI-compatible endpoint.
 - Only versions in force are searched by default. Searching as of a date filters on `valid_from` and `valid_to`.
 - Vectors are cached by embedding model and chunk text (`embedding_cache`). A corpus rebuild writes every version again and drops its chunks; the next `corpus index --changed-only` then reuses the cached vectors and embeds only text that changed, so search is back within seconds.
 
