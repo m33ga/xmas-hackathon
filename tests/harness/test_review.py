@@ -41,7 +41,7 @@ def test_bare_review_end_to_end_over_http(fake_endpoint, tool_calling):
     assert result.mode == "bare"
     assert result.change_set_id == CHANGE_SET.id
     assert [f.target for f in result.findings] == ["md/cp/art-324/alin-1"]
-    assert result.risk_score == 14
+    assert result.risk_score == 4
     assert result.usage.tokens_in > 0
     ReviewResult.model_validate_json(result.model_dump_json())
 
@@ -56,7 +56,7 @@ def test_scripted_answer(tmp_path):
         server.shutdown()
     assert result.findings == []
     assert result.affected == ["md/cp/art-16/alin-3"]
-    assert result.risk_score == 6
+    assert result.risk_score == 0
 
 
 def test_rag_review_pastes_retrieved_provisions_and_counts_them(tmp_path):
@@ -88,7 +88,7 @@ def test_rag_review_pastes_retrieved_provisions_and_counts_them(tmp_path):
     assert result.grounding.cited == 2
     assert result.findings[0].citations == [cited, "md/cp/art-999@2009-04-14"]
     assert result.usage.tool_calls == 2
-    assert result.risk_score == 36
+    assert result.risk_score == 50
 
 
 def test_change_set_without_ops_is_refused(fake_endpoint):

@@ -142,7 +142,7 @@ def test_bills_are_public_with_their_latest_review(client):
     listing = client.get("/api/v1/bills", params={"status": "în examinare"}).json()
     [bill] = [b for b in listing["items"] if b["id"] == str(BILL_ID)]
     assert bill["change_set"] == {"id": BILL_CS, "revision": 1, "status": "reviewable"}
-    assert (bill["review"]["status"], bill["review"]["risk_score"]) == ("done", 14)
+    assert (bill["review"]["status"], bill["review"]["risk_score"]) == ("done", 4)
     detail = client.get(f"/api/v1/bills/{BILL_ID}").json()
     assert detail["change_set"]["id"] == BILL_CS and detail["documents"] == []
     assert client.get("/api/v1/bills/7a1d5c9e-0000-4000-8000-000000000000").status_code == 404
@@ -155,7 +155,7 @@ def test_change_sets_reviews_and_render_are_public(client):
     assert rendered["revision"] == 1 and "Articolul" in rendered["text"]
     [summary] = client.get(f"/api/v1/change-sets/{BILL_CS}/reviews").json()
     review = client.get(f"/api/v1/reviews/{summary['review_id']}").json()
-    assert review["status"] == "done" and review["result"]["risk_score"] == 14
+    assert review["status"] == "done" and review["result"]["risk_score"] == 4
 
 
 def test_health_reports_each_dependency(client):

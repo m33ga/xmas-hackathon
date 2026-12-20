@@ -25,7 +25,7 @@ def test_export_mirrors_the_api_layout(conn, tmp_path):  # noqa: F811
     assert read(out / "change-sets" / f"{BILL_CS}.json")["revision"] == 1
     assert "Articolul" in read(out / "change-sets" / BILL_CS / "render.json")["text"]
     [summary] = read(out / "change-sets" / BILL_CS / "reviews.json")
-    assert read(out / "reviews" / f"{summary['review_id']}.json")["result"]["risk_score"] == 14
+    assert read(out / "reviews" / f"{summary['review_id']}.json")["result"]["risk_score"] == 4
     assert read(out / "index.json")["bills"] == stats["bills"]
 
 

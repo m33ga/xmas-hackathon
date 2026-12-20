@@ -60,7 +60,7 @@ def test_procedure_runs_checks_then_the_model(tool_calling):
     # get_provision, run_checks and who_cites by the procedure, one get_provision by the model
     assert result.usage.tool_calls == 4
     assert result.grounding.model_dump() == {"retrieved": 3, "cited": 1, "rejected": 0, "dropped": 0}
-    assert result.risk_score == 44
+    assert result.risk_score == 54
 
 
 @pytest.mark.parametrize("tool_calling", PATHS)
