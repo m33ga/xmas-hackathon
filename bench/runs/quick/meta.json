@@ -1,0 +1,48 @@
+{
+  "run_id": "quick",
+  "golden": "bench/golden/main.jsonl",
+  "golden_sha256": "fb313bfb7ed6416bf1fa016b5e043490ef4e27db4759bc983db0c5ed5d0bfbbd",
+  "corpus": "bench/corpus/cp.sql",
+  "corpus_sha256": "4eca198a2412f1f4479836f7884eca279a6f754845c486e78cad381bcb52f060",
+  "tools": "http://127.0.0.1:62512/mcp",
+  "split": "test",
+  "shard": "0/1",
+  "subset": [
+    4,
+    2
+  ],
+  "repeats": 1,
+  "modes": [
+    "bare",
+    "rag",
+    "harness"
+  ],
+  "models": [
+    {
+      "id": "qwen3-4b-2507-q4-structured",
+      "endpoint": "http://127.0.0.1:1234/v1",
+      "model": "qwen/qwen3-4b-2507",
+      "tool_calling": "structured",
+      "context": 16384,
+      "temperature": 0.1,
+      "notes": "The same model through prompted JSON actions instead of OpenAI tool calls. Harness reviews take about a minute on a GTX 1660 Ti, so it is the default here. Loaded with `lms load qwen/qwen3-4b-2507 --gpu max --context-length 16384 --parallel 1`: with 32768 the cache does not fit in 6 GB next to bge-m3 and spills to system memory, about three times slower; 16384 is also the context of the other benchmark models"
+    },
+    {
+      "id": "gemma-3-4b-q4-structured",
+      "endpoint": "http://localhost:1234/v1",
+      "model": "google/gemma-3-4b",
+      "tool_calling": "structured",
+      "context": 16384,
+      "temperature": 0.1,
+      "notes": "Gemma 3 4B Instruct (Google), Q4_K_M GGUF 3.3 GB from the LM Studio catalog (`lms get google/gemma-3-4b`), LM Studio 0.4.31 llama.cpp CUDA, loaded with `lms load google/gemma-3-4b --gpu max --context-length 16384 --parallel 1`. Prompted JSON actions"
+    }
+  ],
+  "tool_budget": 8,
+  "hardware": "Intel Core i7-9750H, NVIDIA GeForce GTX 1660 Ti 6 GB VRAM, 32 GB RAM, Windows 10",
+  "git_commit": "0f48f4a87ffaebac40370adc6f738de476d9f016",
+  "main_commit": "dc0a742ed8d085eb44fe7cf14e73139d790b7321",
+  "started_at": "2026-12-20T03:11:42+00:00",
+  "notes": "Tool server: coliziune tools serve --benchmark bench/golden/main.jsonl over a scratch Postgres database loaded from bench/corpus/cp.sql and indexed with bge-m3 (LM Studio text-embedding-bge-m3, 1024 dimensions). LM Studio 0.4.31, llama.cpp CUDA, one model loaded at a time with a 16384 context and parallel 1, the GPU used by this run only.",
+  "corpus_fingerprint": "sha256:14bcb9a94af976fc985b99a21207db8375fc8954d08a98b871178df7a9d52025",
+  "wall_seconds": 1016.1
+}
